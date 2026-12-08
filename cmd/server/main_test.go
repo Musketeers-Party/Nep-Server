@@ -24,6 +24,7 @@ import (
 func TestRoutesAndTelemetry(t *testing.T) {
 	const subject = "0ac246ac-28e8-44b0-b666-8fde39499a27"
 	const password = "a+b123"
+	const newPassword = "new+pass"
 	const email = "pilot+tester@example.com"
 	var storedHash atomic.Pointer[string]
 	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,11 +33,8 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		case "/rest/v1/nep_readiness":
 			fmt.Fprint(w, `{"ready":true}`)
 		case "/rest/v1/nep_accounts":
-			if r.URL.Query().Get("id") == "eq."+subject && r.URL.Query().Get("select") == "id,username,email" {
-				fmt.Fprintf(w, `[{"id":%q,"username":"pilot-tester","email":%q}]`, subject, email)
-				return
-			}
-			if r.URL.Query().Get("username") != "eq.pilot-tester" && r.URL.Query().Get("email") != "eq."+email {
+			if r.URL.Query().Get("username") != "eq.pilot-tester" && r.URL.Query().Get("email") != "eq."+email &&
+				r.URL.Query().Get("id") != "eq."+subject {
 				fmt.Fprint(w, `[]`)
 				return
 			}
@@ -45,6 +43,23 @@ func TestRoutesAndTelemetry(t *testing.T) {
 			} else {
 				fmt.Fprint(w, `[]`)
 			}
+		case "/rest/v1/rpc/nep_user_profile":
+			fmt.Fprintf(w, `{"id":%q,"username":"pilot-tester","email":%q}`, subject, email)
+		case "/rest/v1/rpc/nep_change_password":
+			var input struct {
+				ID          string `json:"p_id"`
+				CurrentHash string `json:"p_current_hash"`
+				NewHash     string `json:"p_new_hash"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.ID != subject ||
+				bcrypt.CompareHashAndPassword([]byte(input.NewHash), []byte(newPassword)) != nil {
+				t.Error("password change did not send the verified subject and new bcrypt hash")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			current := storedHash.Load()
+			changed := current != nil && *current == input.CurrentHash && storedHash.CompareAndSwap(current, &input.NewHash)
+			fmt.Fprint(w, changed)
 		case "/rest/v1/rpc/nep_register_account":
 			var payload struct {
 				Username string `json:"p_username"`
@@ -200,6 +215,17 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		t.Fatalf("missing bearer token: %v", err)
 	}
 	token := credentials.Data.Token
+	request("PATCH", "/v1/auth/password", `{}`, "", 401)
+	wrongPassword := request("PATCH", "/v1/auth/password", `{"current_password":"incorrect","new_password":"new+pass"}`, token, 403)
+	if !strings.Contains(wrongPassword.Body.String(), `"code":"INVALID_CURRENT_PASSWORD"`) {
+		t.Fatal("unexpected password change error", wrongPassword.Body.String())
+	}
+	request("PATCH", "/v1/auth/password", `{"current_password":"`+password+`","new_password":"short"}`, token, 400)
+	send("PATCH", "/v1/auth/password", url.Values{
+		"current_password": {password}, "new_password": {newPassword},
+	}.Encode(), token, "application/x-www-form-urlencoded", 200)
+	form("/v1/auth/login", url.Values{"identifier": {email}, "password": {password}}, 401)
+	form("/v1/auth/login", url.Values{"identifier": {email}, "password": {newPassword}}, 200)
 	me := request("GET", "/v1/auth/me", "", token, 200)
 	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false}`) {
 		t.Fatal("unexpected current user profile", me.Body.String())

@@ -65,12 +65,8 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 	}
 	valid := sign(key, "first", "authenticated", now.Add(time.Hour))
 	caller, err := a.verify(t.Context(), valid)
-	if err != nil || caller.id != subject || !caller.anonymous || caller.local {
+	if err != nil || caller.ID != subject || !caller.Anonymous || caller.Local {
 		t.Fatalf("valid token rejected: %+v %v", caller, err)
-	}
-	got, err := a.me(t.Context(), caller)
-	if err != nil || got != (profile{ID: subject, Anonymous: true}) {
-		t.Fatalf("unexpected anonymous profile: %+v %v", got, err)
 	}
 	for _, raw := range []string{
 		sign(key, "first", "wrong-audience", now.Add(time.Hour)),
@@ -83,7 +79,7 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 	}
 	rotated.Store(true)
 	a.provider.tried = now.Add(-time.Minute)
-	if got, err := a.verify(t.Context(), sign(second, "second", "authenticated", now.Add(time.Hour))); got.id != subject || err != nil {
+	if got, err := a.verify(t.Context(), sign(second, "second", "authenticated", now.Add(time.Hour))); got.ID != subject || err != nil {
 		t.Fatalf("valid rotated token rejected: %+v %v", got, err)
 	}
 	if _, err := a.verify(t.Context(), valid); err == nil {

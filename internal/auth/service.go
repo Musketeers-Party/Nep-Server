@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,8 +26,7 @@ const (
 )
 
 var (
-	usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
-	unauthorized    = &core.Problem{
+	unauthorized = &core.Problem{
 		Status:  401,
 		Code:    utils.Unauthorized,
 		Message: "Invalid credentials or bearer token",
@@ -98,7 +96,7 @@ func (a *Service) login(ctx context.Context, input loginInput) (loginResult, err
 		}
 	}
 	isEmail := strings.Contains(identifier, "@")
-	validIdentifier := usernamePattern.MatchString(identifier)
+	_, validIdentifier := utils.NormalizeUsername(identifier)
 	if isEmail {
 		validIdentifier = validEmail(identifier)
 	}
@@ -144,50 +142,71 @@ func (a *Service) createAccount(
 	username, email string,
 	password []byte,
 ) (profile, error) {
-	username, email = normalize(username), normalize(email)
-	passwordLength := utf8.RuneCount(password)
+	username, validUsername := utils.NormalizeUsername(username)
+	email = normalize(email)
 	var message string
 	switch {
 	case username == "" && email == "":
 		message = "Provide a username or email"
-	case username != "" && !usernamePattern.MatchString(username):
+	case username != "" && !validUsername:
 		message = "Username must be 3–32 letters, numbers, or ._- (start alphanumeric)"
 	case email != "" && !validEmail(email):
 		message = "Invalid email address"
-	case passwordLength < minPasswordCharacters:
-		message = "Password must be at least 6 characters long"
-	case passwordLength > maxPasswordCharacters:
-		message = "Password must be at most 12 characters long"
 	}
 	if message != "" {
 		return profile{}, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: message}
 	}
-	hash, err := bcrypt.GenerateFromPassword(password, bcrypt.DefaultCost)
+	hash, err := hashNewPassword(password)
 	if err != nil {
 		return profile{}, err
 	}
 	return a.repo.createAccount(ctx, username, email, string(hash))
 }
 
-func (a *Service) me(ctx context.Context, caller identity) (profile, error) {
-	if !caller.local {
-		return profile{ID: caller.id, Anonymous: caller.anonymous}, nil
+func hashNewPassword(password []byte) ([]byte, error) {
+	var message string
+	length := utf8.RuneCount(password)
+	switch {
+	case length < minPasswordCharacters:
+		message = "Password must be at least 6 characters long"
+	case length > maxPasswordCharacters:
+		message = "Password must be at most 12 characters long"
+	default:
+		return bcrypt.GenerateFromPassword(password, bcrypt.DefaultCost)
 	}
-	result, found, err := a.repo.profile(ctx, caller.id)
-	if err != nil {
-		return profile{}, err
-	}
-	if !found {
-		return profile{}, &core.Problem{
-			Status:  404,
-			Code:    utils.NotFound,
-			Message: "Account not found",
-		}
-	}
-	return result, nil
+	return nil, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: message}
 }
 
-func (a *Service) verify(ctx context.Context, raw string) (identity, error) {
+func (a *Service) changePassword(ctx context.Context, caller Identity, input changePasswordInput) error {
+	if !caller.Local {
+		return &core.Problem{Status: 403, Code: utils.Forbidden, Message: "Password changes are only available for Nép password accounts"}
+	}
+	if len(input.CurrentPassword) == 0 || len(input.CurrentPassword) > maxBcryptPasswordBytes {
+		return &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Provide your current password"}
+	}
+	account, found, err := a.repo.accountBy(ctx, "id", caller.ID)
+	if err != nil {
+		return err
+	}
+	hash := a.dummy
+	if found {
+		hash = []byte(account.PasswordHash)
+	}
+	if bcrypt.CompareHashAndPassword(hash, []byte(input.CurrentPassword)) != nil || !found {
+		return &core.Problem{Status: 403, Code: utils.InvalidCurrentPassword, Message: "Current password is incorrect"}
+	}
+	newHash, err := hashNewPassword([]byte(input.NewPassword))
+	if err != nil {
+		return err
+	}
+	changed, err := a.repo.replacePassword(ctx, caller.ID, account.PasswordHash, string(newHash))
+	if err == nil && !changed {
+		return &core.Problem{Status: 409, Code: utils.Conflict, Message: "The password changed during this request. Retry with the current password"}
+	}
+	return err
+}
+
+func (a *Service) verify(ctx context.Context, raw string) (Identity, error) {
 	claims := new(tokenClaims)
 	parser := jwt.NewParser(
 		jwt.WithValidMethods([]string{"HS256", "ES256", "RS256"}),
@@ -205,7 +224,7 @@ func (a *Service) verify(ctx context.Context, raw string) (identity, error) {
 		return nil, errors.New("unknown token issuer or signing algorithm")
 	})
 	if err != nil {
-		return identity{}, err
+		return Identity{}, err
 	}
 	local := token.Method == jwt.SigningMethodHS256
 	audience := "authenticated"
@@ -213,11 +232,11 @@ func (a *Service) verify(ctx context.Context, raw string) (identity, error) {
 		audience = localAudience
 	}
 	if err := jwt.NewValidator(jwt.WithAudience(audience)).Validate(claims); err != nil {
-		return identity{}, err
+		return Identity{}, err
 	}
 	id, err := uuid.Parse(claims.Subject)
 	if err != nil || id == uuid.Nil {
-		return identity{}, errors.New("invalid token subject")
+		return Identity{}, errors.New("invalid token subject")
 	}
-	return identity{id: id.String(), local: local, anonymous: !local && claims.Anonymous}, nil
+	return Identity{ID: id.String(), Local: local, Anonymous: !local && claims.Anonymous}, nil
 }

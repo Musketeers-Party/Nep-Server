@@ -30,3 +30,12 @@ func TestRegistrationPasswordLengthMessages(t *testing.T) {
 		})
 	}
 }
+
+func TestChangePasswordRejectsSupabaseIdentity(t *testing.T) {
+	var service Service
+	err := service.changePassword(t.Context(), Identity{Anonymous: true}, changePasswordInput{})
+	var problem *core.Problem
+	if !errors.As(err, &problem) || problem.Code != utils.Forbidden {
+		t.Fatalf("expected Supabase-managed password to be rejected, got %v", err)
+	}
+}

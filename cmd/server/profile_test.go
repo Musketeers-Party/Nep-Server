@@ -1,0 +1,160 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"nep-server/internal/app"
+	"nep-server/internal/config"
+	"nep-server/internal/database"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func TestUpdateProfileAndAvatar(t *testing.T) {
+	const id = "0ac246ac-28e8-44b0-b666-8fde39499a27"
+	const prefix = "accounts/" + id + "/"
+	var key atomic.Pointer[string]
+	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var body struct {
+			ID       string `json:"p_id"`
+			Local    bool   `json:"p_local"`
+			Username string `json:"p_username"`
+			Key      string `json:"p_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != id || !body.Local {
+			t.Error("profile operation did not use verified local identity")
+			w.WriteHeader(400)
+			return
+		}
+		result := map[string]string{"id": id, "username": "new-name"}
+		switch r.URL.Path {
+		case "/rest/v1/rpc/nep_update_username":
+			if body.Username != "new-name" {
+				t.Errorf("username was not normalized: %q", body.Username)
+			}
+			_ = json.NewEncoder(w).Encode(result)
+		case "/rest/v1/rpc/nep_set_avatar":
+			if !strings.HasPrefix(body.Key, prefix) {
+				t.Error("avatar key did not use the verified identity")
+			}
+			result["avatar_key"] = body.Key
+			previous := key.Swap(&body.Key)
+			_ = json.NewEncoder(w).Encode(map[string]any{"profile": result, "previous_avatar_key": previous})
+		case "/rest/v1/rpc/nep_user_profile":
+			if avatar := key.Load(); avatar != nil {
+				result["avatar_key"] = *avatar
+			}
+			_ = json.NewEncoder(w).Encode(result)
+		default:
+			t.Errorf("unexpected RPC path: %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer supabase.Close()
+
+	var uploads, deletes atomic.Int32
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/storage/v1/s3/avatars/"+prefix) ||
+			!strings.Contains(r.Header.Get("Authorization"), "Credential=fake-access/") {
+			t.Error("upload was not sent to the configured bucket and authenticated with S3")
+		}
+		switch r.Method {
+		case "PUT":
+			if r.Header.Get("Content-Type") != "image/png" {
+				t.Error("unexpected content type")
+			}
+			if _, err := png.Decode(r.Body); err != nil {
+				t.Errorf("invalid PNG storage request: %v", err)
+			}
+			uploads.Add(1)
+			w.WriteHeader(200)
+		case "DELETE":
+			deletes.Add(1)
+			w.WriteHeader(204)
+		default:
+			t.Errorf("unexpected storage method: %s", r.Method)
+			w.WriteHeader(405)
+		}
+	}))
+	defer storage.Close()
+
+	db, err := database.Open(supabase.URL, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := strings.Repeat("s", 32)
+	engine, err := endpointLoad(&app.Container{
+		DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Config: config.Config{SupabaseURL: supabase.URL, AuthSecret: secret, AvatarS3: config.AvatarS3{
+			Endpoint: storage.URL + "/storage/v1/s3", Region: "us-east-1", AccessKeyID: "fake-access", SecretAccessKey: "fake-secret",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Issuer: "nep-server", Audience: jwt.ClaimStrings{"nep-api"}, Subject: id, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+	}).SignedString([]byte(secret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(method, path, contentType string, body io.Reader, want int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, path, body)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", contentType)
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		if out.Code != want {
+			t.Fatalf("%s %s: got %d (%s), want %d", method, path, out.Code, out.Body, want)
+		}
+		return out.Body.String()
+	}
+	request("PATCH", "/v1/users/me", "application/json", strings.NewReader(`{"id":"another-user","username":"new-name"}`), 400)
+	request("PATCH", "/v1/users/me", "application/json", strings.NewReader(`{"username":" New-Name "}`), 200)
+	var valid bytes.Buffer
+	if err := png.Encode(&valid, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	upload := func(payload []byte, want int) string {
+		t.Helper()
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		file, err := writer.CreateFormFile("avatar", "client-name.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return request("POST", "/v1/users/me/avatar", writer.FormDataContentType(), &buf, want)
+	}
+	upload([]byte("<svg xmlns='http://www.w3.org/2000/svg'/>"), 400)
+	first := upload(valid.Bytes(), 200)
+	second := upload(valid.Bytes(), 200)
+	me := request("GET", "/v1/auth/me", "", nil, 200)
+	url := fmt.Sprintf(`"avatar_url":%q`, supabase.URL+"/storage/v1/object/public/avatars/"+*key.Load())
+	if !strings.Contains(second, url) || !strings.Contains(me, url) || strings.Contains(first, url) {
+		t.Fatal("replacement avatar URL was not reflected in the profile")
+	}
+	if uploads.Load() != 2 || deletes.Load() != 1 {
+		t.Fatalf("unexpected S3 counts: %d uploads, %d deletes", uploads.Load(), deletes.Load())
+	}
+}

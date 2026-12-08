@@ -34,7 +34,7 @@ func (m *Module) Register(api *gin.RouterGroup) {
 	clientIP := func(c *gin.Context) string { return c.ClientIP() }
 	auth.POST("/login", core.Limit(h.BaseHandler, 10, clientIP), h.login)
 	auth.POST("/register", core.Limit(h.BaseHandler, 5, clientIP), h.register)
-	auth.GET("/me", m.Require, core.Limit(h.BaseHandler, 60, Subject), h.me)
+	auth.PATCH("/password", m.Require, core.Limit(h.BaseHandler, 5, Subject), h.changePassword)
 }
 
 func (m *Module) Require(c *gin.Context) { m.handler.require(c) }

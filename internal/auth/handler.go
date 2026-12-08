@@ -81,23 +81,29 @@ func (h *Handler) register(c *gin.Context) {
 	h.JSON(c, http.StatusCreated, utils.Success, "Registration successful", result)
 }
 
-// me returns the profile of the verified bearer-token subject.
-// @Summary Get current user
-// @Description Includes the stored username and email when present for Nép password accounts. Supabase tokens provide ID and anonymous status.
+// changePassword changes a Nép account password after verifying the current one.
+// @Summary Change current user's password
+// @Description Requires a Nép password account and a new password of 6–12 characters.
 // @Tags Auth
+// @Accept x-www-form-urlencoded
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} core.APIResponse{data=profile}
-// @Failure 401,404,429 {object} core.APIResponse
-// @Router /v1/auth/me [get]
-func (h *Handler) me(c *gin.Context) {
-	result, err := h.service.me(c.Request.Context(), currentIdentity(c))
-	if err != nil {
+// @Param current_password formData string true "Current password" format(password)
+// @Param new_password formData string true "New password" format(password) minlength(6) maxlength(12)
+// @Success 200 {object} core.APIResponse
+// @Failure 400,401,403,409,413,415,429 {object} core.APIResponse
+// @Router /v1/auth/password [patch]
+func (h *Handler) changePassword(c *gin.Context) {
+	var input changePasswordInput
+	if !h.decodeCredentials(c, &input) {
+		return
+	}
+	if err := h.service.changePassword(c.Request.Context(), CurrentIdentity(c), input); err != nil {
 		h.RespondError(c, err)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	h.JSON(c, http.StatusOK, utils.Success, "User profile loaded", result)
+	h.JSON(c, http.StatusOK, utils.Success, "Password changed", nil)
 }
 
 func (h *Handler) require(c *gin.Context) {
@@ -114,9 +120,9 @@ func (h *Handler) require(c *gin.Context) {
 	c.Abort()
 }
 
-func currentIdentity(c *gin.Context) identity {
+func CurrentIdentity(c *gin.Context) Identity {
 	value, _ := c.Get("nep.identity")
-	caller, _ := value.(identity)
+	caller, _ := value.(Identity)
 	return caller
 }
 
@@ -178,4 +184,4 @@ func (h *Handler) decodeCredentials(c *gin.Context, input any) bool {
 	}
 }
 
-func Subject(c *gin.Context) string { return currentIdentity(c).id }
+func Subject(c *gin.Context) string { return CurrentIdentity(c).ID }

@@ -11,6 +11,8 @@ DECLARE
     fix jsonb;
     public_pin jsonb;
     new_account jsonb;
+    local_id uuid;
+    avatar_update jsonb;
     test_username text := 'test-' || left(request_id::text, 8);
 BEGIN
     ASSERT NOT has_function_privilege('anon', 'public.nep_unlock(uuid,uuid,jsonb)', 'EXECUTE');
@@ -20,7 +22,13 @@ BEGIN
     ASSERT NOT has_function_privilege('anon', 'public.nep_create_account(text,text)', 'EXECUTE');
     new_account := public.nep_create_account(test_username, 'fixture-hash');
     ASSERT new_account->>'username' = test_username AND new_account->>'id' IS NOT NULL;
+    local_id := (new_account->>'id')::uuid;
     ASSERT new_account->>'anonymous' = 'false' AND NOT (new_account ? 'password_hash');
+    ASSERT NOT has_function_privilege('authenticated', 'public.nep_change_password(uuid,text,text)', 'EXECUTE');
+    ASSERT NOT public.nep_change_password(local_id, 'wrong-hash', 'updated-hash');
+    ASSERT public.nep_change_password(local_id, 'fixture-hash', 'updated-hash');
+    ASSERT NOT public.nep_change_password(local_id, 'fixture-hash', 'stale-update');
+    ASSERT EXISTS (SELECT 1 FROM nep.accounts WHERE id = local_id AND password_hash = 'updated-hash');
     BEGIN
         PERFORM public.nep_create_account(test_username, 'another-fixture-hash');
         RAISE EXCEPTION 'expected duplicate username';
@@ -44,6 +52,18 @@ BEGIN
     EXCEPTION WHEN raise_exception THEN
         ASSERT SQLERRM = 'USERNAME_TAKEN', SQLERRM;
     END;
+    ASSERT NOT has_function_privilege('authenticated', 'public.nep_set_avatar(uuid,boolean,text)', 'EXECUTE');
+    ASSERT public.nep_update_username(local_id, true, test_username || '-new')->>'username' = test_username || '-new';
+    ASSERT EXISTS (SELECT 1 FROM nep.accounts WHERE id = local_id AND username = test_username || '-new');
+    ASSERT public.nep_update_username(local_id, false, 'anonymous-name')->>'username' = 'anonymous-name';
+    ASSERT public.nep_user_profile(local_id, true)->>'username' = test_username || '-new';
+    avatar_update := public.nep_set_avatar(local_id, true, 'accounts/first.png');
+    ASSERT avatar_update->'profile'->>'avatar_key' = 'accounts/first.png';
+    ASSERT avatar_update->>'previous_avatar_key' IS NULL;
+    avatar_update := public.nep_set_avatar(local_id, true, 'accounts/second.png');
+    ASSERT avatar_update->>'previous_avatar_key' = 'accounts/first.png';
+    ASSERT public.nep_user_profile(local_id, true)->>'avatar_key' = 'accounts/second.png';
+    ASSERT NOT (public.nep_user_profile(local_id, false) ? 'avatar_key');
     INSERT INTO nep.zones (name,latitude,longitude,radius_m)
     VALUES ('fixture ' || request_id,10.2,106.2,100) RETURNING id INTO zone;
     fix := jsonb_build_object('latitude',10.2,'longitude',106.2,'accuracy_m',5,'captured_at',clock_timestamp());

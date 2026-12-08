@@ -21,6 +21,14 @@ type Config struct {
 	InfluxOrg    string
 	InfluxBucket string
 	Environment  string
+	AvatarS3     AvatarS3
+}
+
+type AvatarS3 struct {
+	Endpoint        string
+	Region          string
+	AccessKeyID     string
+	SecretAccessKey string
 }
 
 func Load() (Config, error) {
@@ -33,6 +41,10 @@ func Load() (Config, error) {
 		InfluxURL: os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
 		InfluxOrg: os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
 		Environment: os.Getenv("APP_ENV"),
+		AvatarS3: AvatarS3{
+			Endpoint: os.Getenv("AVATAR_S3_ENDPOINT"), Region: os.Getenv("AVATAR_S3_REGION"),
+			AccessKeyID: os.Getenv("AVATAR_S3_ACCESS_KEY_ID"), SecretAccessKey: os.Getenv("AVATAR_S3_SECRET_ACCESS_KEY"),
+		},
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
@@ -48,6 +60,10 @@ func Load() (Config, error) {
 	}
 	if cfg.Environment != "qa" && cfg.Environment != "pilot" {
 		return cfg, errors.New("APP_ENV must be qa or pilot")
+	}
+	if s3 := cfg.AvatarS3; s3 != (AvatarS3{}) &&
+		(!validURL(s3.Endpoint) || s3.Region == "" || s3.AccessKeyID == "" || s3.SecretAccessKey == "") {
+		return cfg, errors.New("set AVATAR_S3_ENDPOINT, AVATAR_S3_REGION, AVATAR_S3_ACCESS_KEY_ID and AVATAR_S3_SECRET_ACCESS_KEY together")
 	}
 	if cfg.InfluxURL != "" || cfg.InfluxToken != "" || cfg.InfluxOrg != "" ||
 		cfg.InfluxBucket != "" {

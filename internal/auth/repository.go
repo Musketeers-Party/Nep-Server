@@ -19,9 +19,21 @@ func (r *Repository) account(ctx context.Context, identifier string, isEmail boo
 	if isEmail {
 		column = "email"
 	}
+	return r.accountBy(ctx, column, identifier)
+}
+
+func (r *Repository) accountBy(ctx context.Context, column, value string) (account, bool, error) {
 	row, found, _, err := postgrest.CollectSingleMaybe(ctx, r.client,
-		postgrest.From[account]("nep_accounts").Select("id,password_hash").Eq(column, identifier))
+		postgrest.From[account]("nep_accounts").Select("id,password_hash").Eq(column, value))
 	return row, found, err
+}
+
+func (r *Repository) replacePassword(ctx context.Context, id, currentHash, newHash string) (bool, error) {
+	changed, _, err := postgrest.CollectRaw(ctx, r.client,
+		postgrest.RPC[bool]("nep_change_password").Arguments(map[string]any{
+			"p_id": id, "p_current_hash": currentHash, "p_new_hash": newHash,
+		}).Value())
+	return changed, err
 }
 
 func (r *Repository) createAccount(ctx context.Context, username, email, passwordHash string) (profile, error) {
@@ -39,10 +51,4 @@ func (r *Repository) createAccount(ctx context.Context, username, email, passwor
 		}
 	}
 	return created, err
-}
-
-func (r *Repository) profile(ctx context.Context, id string) (profile, bool, error) {
-	row, found, _, err := postgrest.CollectSingleMaybe(ctx, r.client,
-		postgrest.From[profile]("nep_accounts").Select("id,username,email").Eq("id", id))
-	return row, found, err
 }

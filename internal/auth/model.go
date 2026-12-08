@@ -26,6 +26,11 @@ type registrationInput struct {
 	Password string `json:"password" form:"password"`
 }
 
+type changePasswordInput struct {
+	CurrentPassword string `json:"current_password" form:"current_password"`
+	NewPassword     string `json:"new_password" form:"new_password"`
+}
+
 type profile struct {
 	ID        string `json:"id"                 format:"uuid"  binding:"required"`
 	Username  string `json:"username,omitempty"`
@@ -38,8 +43,8 @@ type tokenClaims struct {
 	Anonymous bool `json:"is_anonymous"`
 }
 
-type identity struct {
-	id        string
-	local     bool
-	anonymous bool
+type Identity struct {
+	ID        string
+	Local     bool
+	Anonymous bool
 }
