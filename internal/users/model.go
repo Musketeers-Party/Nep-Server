@@ -1,11 +1,14 @@
 package users
 
+import "nep-server/internal/rbac"
+
 type Profile struct {
-	ID        string `json:"id" format:"uuid" binding:"required"`
-	Username  string `json:"username,omitempty"`
-	Email     string `json:"email,omitempty" format:"email"`
-	AvatarURL string `json:"avatar_url,omitempty"`
-	Anonymous bool   `json:"anonymous" binding:"required"`
+	ID        string    `json:"id" format:"uuid" binding:"required"`
+	Username  string    `json:"username,omitempty"`
+	Email     string    `json:"email,omitempty" format:"email"`
+	AvatarURL string    `json:"avatar_url,omitempty"`
+	Anonymous bool      `json:"anonymous" binding:"required"`
+	Role      rbac.Role `json:"role" binding:"required"`
 }
 
 type profileRecord struct {

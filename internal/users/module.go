@@ -12,10 +12,9 @@ import (
 
 type Module struct {
 	handler *Handler
-	auth    *auth.Module
 }
 
-func NewModule(c *app.Container, identity *auth.Module) *Module {
+func NewModule(c *app.Container) *Module {
 	logger := c.Logger.With("module", "users")
 	return &Module{
 		handler: &Handler{
@@ -27,14 +26,13 @@ func NewModule(c *app.Container, identity *auth.Module) *Module {
 				avatarURL:   strings.TrimRight(c.Config.SupabaseURL, "/") + "/storage/v1/object/public/" + avatarBucket + "/",
 			},
 		},
-		auth: identity,
 	}
 }
 
 func (m *Module) Register(api *gin.RouterGroup) {
 	h := m.handler
-	api.GET("/auth/me", m.auth.Require, core.Limit(h.BaseHandler, 60, auth.Subject), h.me)
-	profile := api.Group("/users/me", m.auth.Require)
+	profile := api.Group("/users/me")
+	profile.GET("", core.Limit(h.BaseHandler, 60, auth.Subject), h.me)
 	profile.PATCH("", core.Limit(h.BaseHandler, 15, auth.Subject), h.updateUsername)
 	profile.POST("/avatar", core.Limit(h.BaseHandler, 5, auth.Subject), h.uploadAvatar)
 }

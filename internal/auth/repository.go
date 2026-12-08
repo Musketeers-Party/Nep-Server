@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"nep-server/internal/rbac"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
@@ -26,6 +27,14 @@ func (r *Repository) accountBy(ctx context.Context, column, value string) (accou
 	row, found, _, err := postgrest.CollectSingleMaybe(ctx, r.client,
 		postgrest.From[account]("nep_accounts").Select("id,password_hash").Eq(column, value))
 	return row, found, err
+}
+
+func (r *Repository) accountRole(ctx context.Context, id string) (rbac.Role, bool, error) {
+	row, found, _, err := postgrest.CollectSingleMaybe(ctx, r.client,
+		postgrest.From[struct {
+			Role rbac.Role `json:"role"`
+		}]("nep_accounts").Select("role").Eq("id", id))
+	return row.Role, found, err
 }
 
 func (r *Repository) replacePassword(ctx context.Context, id, currentHash, newHash string) (bool, error) {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"mime"
 	"net/http"
-	"strings"
 
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
@@ -106,26 +105,6 @@ func (h *Handler) changePassword(c *gin.Context) {
 	h.JSON(c, http.StatusOK, utils.Success, "Password changed", nil)
 }
 
-func (h *Handler) require(c *gin.Context) {
-	parts := strings.Fields(c.GetHeader("Authorization"))
-	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(parts[1]) <= 8192 {
-		if caller, err := h.service.verify(c.Request.Context(), parts[1]); err == nil {
-			c.Set("nep.identity", caller)
-			c.Next()
-			return
-		}
-	}
-	c.Header("WWW-Authenticate", "Bearer")
-	h.RespondError(c, unauthorized)
-	c.Abort()
-}
-
-func CurrentIdentity(c *gin.Context) Identity {
-	value, _ := c.Get("nep.identity")
-	caller, _ := value.(Identity)
-	return caller
-}
-
 func (h *Handler) decodeCredentials(c *gin.Context, input any) bool {
 	const maxBytes = 4096
 	contentType := c.GetHeader("Content-Type")
@@ -183,5 +162,3 @@ func (h *Handler) decodeCredentials(c *gin.Context, input any) bool {
 		return false
 	}
 }
-
-func Subject(c *gin.Context) string { return CurrentIdentity(c).ID }

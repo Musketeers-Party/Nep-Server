@@ -19,12 +19,13 @@ type Handler struct {
 
 // me returns the signed-in user's profile.
 // @Summary Get current user
+// @Description Returns the profile and the public Supabase Storage avatar URL when an avatar has been uploaded.
 // @Tags Users
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} core.APIResponse{data=Profile}
 // @Failure 401,404,429 {object} core.APIResponse
-// @Router /v1/auth/me [get]
+// @Router /v1/users/me [get]
 func (h *Handler) me(c *gin.Context) {
 	profile, err := h.service.me(c.Request.Context(), auth.CurrentIdentity(c))
 	if err != nil {

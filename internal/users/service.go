@@ -76,7 +76,7 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 }
 
 func (s *Service) profile(row profileRecord, who auth.Identity) Profile {
-	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous}
+	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous, Role: who.Role}
 	if row.AvatarKey != "" {
 		result.AvatarURL = s.avatarURL + row.AvatarKey
 	}

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"nep-server/internal/app"
 	"nep-server/internal/config"
@@ -27,12 +28,18 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	const newPassword = "new+pass"
 	const email = "pilot+tester@example.com"
 	var storedHash atomic.Pointer[string]
+	var role atomic.Value
+	role.Store("user")
 	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/rest/v1/nep_readiness":
 			fmt.Fprint(w, `{"ready":true}`)
 		case "/rest/v1/nep_accounts":
+			if r.URL.Query().Get("id") == "eq."+subject && r.URL.Query().Get("select") == "role" {
+				fmt.Fprintf(w, `[{"role":%q}]`, role.Load())
+				return
+			}
 			if r.URL.Query().Get("username") != "eq.pilot-tester" && r.URL.Query().Get("email") != "eq."+email &&
 				r.URL.Query().Get("id") != "eq."+subject {
 				fmt.Fprint(w, `[]`)
@@ -133,6 +140,7 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	engine.GET("/v1/admin-test", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	send := func(method, path, body, token, contentType string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -180,7 +188,8 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	request("GET", "/v1/policy/", "", "", 404)
 	request("POST", "/v1/policy", "", "", 405)
 	request("POST", "/v1/gems/nearby", `{}`, "", 401)
-	request("GET", "/v1/auth/me", "", "", 401)
+	request("GET", "/v1/auth/me", "", "", 404)
+	request("GET", "/v1/users/me", "", "", 401)
 	request("POST", "/v1/auth/register", `{"username":"pilot-tester","password":"short"}`, "", 400)
 	registration := url.Values{"username": {"Pilot-Tester"}, "email": {strings.ToUpper(email)}, "password": {password}}
 	created := form("/v1/auth/register", registration, 201)
@@ -215,6 +224,12 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		t.Fatalf("missing bearer token: %v", err)
 	}
 	token := credentials.Data.Token
+	request("GET", "/v1/admin-test", "", "", 401)
+	request("GET", "/v1/admin-test", "", token, 403)
+	role.Store("admin")
+	request("GET", "/v1/admin-test", "", token, http.StatusNoContent)
+	role.Store("user")
+	request("GET", "/v1/admin-test", "", token, 403)
 	request("PATCH", "/v1/auth/password", `{}`, "", 401)
 	wrongPassword := request("PATCH", "/v1/auth/password", `{"current_password":"incorrect","new_password":"new+pass"}`, token, 403)
 	if !strings.Contains(wrongPassword.Body.String(), `"code":"INVALID_CURRENT_PASSWORD"`) {
@@ -226,15 +241,20 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	}.Encode(), token, "application/x-www-form-urlencoded", 200)
 	form("/v1/auth/login", url.Values{"identifier": {email}, "password": {password}}, 401)
 	form("/v1/auth/login", url.Values{"identifier": {email}, "password": {newPassword}}, 200)
-	me := request("GET", "/v1/auth/me", "", token, 200)
-	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false}`) {
+	me := request("GET", "/v1/users/me", "", token, 200)
+	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false,"role":"user"}`) {
 		t.Fatal("unexpected current user profile", me.Body.String())
 	}
 	nearby := request("POST", "/v1/gems/nearby", `{"latitude":0,"longitude":0}`, token, 200)
 	if !strings.Contains(nearby.Body.String(), `"data":[]`) {
 		t.Fatal("expected an empty array inside data", nearby.Body.String())
 	}
-	request("POST", "/v1/gems", `{"request_id":"`+subject+`","message":"Test","category":"story"}`, token, 201)
+	gemBody := `{"request_id":%q,"message":"Test","category":"story","fix":{"latitude":0,"longitude":0,"accuracy_m":5,"captured_at":%q}}`
+	invalidFix := request("POST", "/v1/gems", fmt.Sprintf(gemBody, subject, "12/12/10"), token, 400)
+	if !strings.Contains(invalidFix.Body.String(), "Invalid date-time; use RFC 3339") {
+		t.Fatal("expected an RFC 3339 validation message", invalidFix.Body.String())
+	}
+	request("POST", "/v1/gems", fmt.Sprintf(gemBody, subject, time.Now().UTC().Format(time.RFC3339)), token, 201)
 	request("POST", "/v1/gems/"+subject+"/rating", `{"choice":"good"}`, token, 200)
 	request("POST", "/v1/gems/"+subject+"/reports", `{"reason":"spam"}`, token, 200)
 	unlock := request("POST", "/v1/gems/"+subject+"/unlock", `{}`, token, 403)

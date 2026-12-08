@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"nep-server/internal/rbac"
+
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -49,12 +51,9 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 	now := time.Now()
 	sign := func(private *ecdsa.PrivateKey, kid, audience string, exp time.Time) string {
 		t.Helper()
-		token := jwt.NewWithClaims(jwt.SigningMethodES256, tokenClaims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Issuer: a.provider.issuer, Subject: subject, Audience: jwt.ClaimStrings{audience},
-				ExpiresAt: jwt.NewNumericDate(exp),
-			},
-			Anonymous: true,
+		token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+			"iss": a.provider.issuer, "sub": subject, "aud": audience, "exp": exp.Unix(),
+			"is_anonymous": true, "role": "admin",
 		})
 		token.Header["kid"] = kid
 		raw, err := token.SignedString(private)
@@ -67,6 +66,10 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 	caller, err := a.verify(t.Context(), valid)
 	if err != nil || caller.ID != subject || !caller.Anonymous || caller.Local {
 		t.Fatalf("valid token rejected: %+v %v", caller, err)
+	}
+	caller, err = a.authenticate(t.Context(), valid)
+	if err != nil || caller.Role != rbac.User {
+		t.Fatalf("Supabase claims must not grant admin: %+v %v", caller, err)
 	}
 	for _, raw := range []string{
 		sign(key, "first", "wrong-audience", now.Add(time.Hour)),

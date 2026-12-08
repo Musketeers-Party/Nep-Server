@@ -10,10 +10,9 @@ import (
 
 type Module struct {
 	handler *Handler
-	auth    *auth.Module
 }
 
-func NewModule(c *app.Container, identity *auth.Module) *Module {
+func NewModule(c *app.Container) *Module {
 	cfg := c.Config
 	logger := c.Logger.With("module", "telemetry")
 	return &Module{handler: &Handler{
@@ -28,13 +27,12 @@ func NewModule(c *app.Container, identity *auth.Module) *Module {
 				cfg.Environment,
 			),
 		},
-	}, auth: identity}
+	}}
 }
 
 func (m *Module) Register(api *gin.RouterGroup) {
 	api.POST(
 		"/telemetry",
-		m.auth.Require,
 		core.Limit(m.handler.BaseHandler, 30, auth.Subject),
 		m.handler.collect,
 	)

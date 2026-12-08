@@ -7,14 +7,15 @@ import (
 )
 
 type Coordinates struct {
-	Latitude  *float64 `json:"latitude" binding:"required" minimum:"-90" maximum:"90"`
+	Latitude  *float64 `json:"latitude"  binding:"required" minimum:"-90"  maximum:"90"`
 	Longitude *float64 `json:"longitude" binding:"required" minimum:"-180" maximum:"180"`
 }
 
 type Fix struct {
 	Coordinates
-	AccuracyM  *float64  `json:"accuracy_m" binding:"required" minimum:"0" maximum:"15"`
-	CapturedAt time.Time `json:"captured_at" binding:"required"`
+	AccuracyM *float64 `json:"accuracy_m" binding:"required" minimum:"0" maximum:"15"`
+	// CapturedAt is the RFC 3339 time of the GPS fix. Use a fix no more than 30 seconds old.
+	CapturedAt time.Time `json:"captured_at" binding:"required" format:"date-time"`
 }
 
 type Pin struct {
@@ -24,7 +25,7 @@ type Pin struct {
 	Category  string    `json:"category"`
 	Hint      string    `json:"hint"`
 	DistanceM float64   `json:"distance_m"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ExpiresAt time.Time `json:"expires_at" format:"date-time"`
 	Seeded    bool      `json:"seeded"`
 }
 
@@ -35,7 +36,7 @@ type Unlocked struct {
 }
 
 type Rating struct {
-	ExpiresAt time.Time `json:"expires_at"`
+	ExpiresAt time.Time `json:"expires_at" format:"date-time"`
 	Recorded  bool      `json:"recorded"`
 }
 
@@ -44,10 +45,10 @@ type ReportResult struct {
 }
 
 type postInput struct {
-	Fix       Fix       `json:"fix" binding:"required"`
-	Message   string    `json:"message" binding:"required" maxlength:"280"`
-	Category  string    `json:"category" binding:"required" enums:"scenery,food,story,other"`
-	RequestID uuid.UUID `json:"request_id" binding:"required" format:"uuid"`
+	Fix       Fix       `json:"fix"        binding:"required"`
+	Message   string    `json:"message"    binding:"required" maxlength:"280"`
+	Category  string    `json:"category"   binding:"required"                 enums:"scenery,food,story,other"`
+	RequestID uuid.UUID `json:"request_id" binding:"required"                                                  format:"uuid"`
 }
 
 type ratingInput struct {

@@ -29,6 +29,11 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 	var key atomic.Pointer[string]
 	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/rest/v1/nep_accounts" && r.URL.Query().Get("id") == "eq."+id &&
+			r.URL.Query().Get("select") == "role" {
+			fmt.Fprint(w, `[{"role":"user"}]`)
+			return
+		}
 		var body struct {
 			ID       string `json:"p_id"`
 			Local    bool   `json:"p_local"`
@@ -149,7 +154,7 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 	upload([]byte("<svg xmlns='http://www.w3.org/2000/svg'/>"), 400)
 	first := upload(valid.Bytes(), 200)
 	second := upload(valid.Bytes(), 200)
-	me := request("GET", "/v1/auth/me", "", nil, 200)
+	me := request("GET", "/v1/users/me", "", nil, 200)
 	url := fmt.Sprintf(`"avatar_url":%q`, supabase.URL+"/storage/v1/object/public/avatars/"+*key.Load())
 	if !strings.Contains(second, url) || !strings.Contains(me, url) || strings.Contains(first, url) {
 		t.Fatal("replacement avatar URL was not reflected in the profile")

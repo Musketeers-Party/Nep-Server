@@ -1,6 +1,10 @@
 package auth
 
-import "github.com/golang-jwt/jwt/v5"
+import (
+	"nep-server/internal/rbac"
+
+	"github.com/golang-jwt/jwt/v5"
+)
 
 type account struct {
 	ID           string `json:"id"`
@@ -47,4 +51,5 @@ type Identity struct {
 	ID        string
 	Local     bool
 	Anonymous bool
+	Role      rbac.Role
 }

@@ -24,6 +24,10 @@ BEGIN
     ASSERT new_account->>'username' = test_username AND new_account->>'id' IS NOT NULL;
     local_id := (new_account->>'id')::uuid;
     ASSERT new_account->>'anonymous' = 'false' AND NOT (new_account ? 'password_hash');
+    ASSERT EXISTS (SELECT 1 FROM public.nep_accounts WHERE id = local_id AND role = 'user');
+    ASSERT NOT has_column_privilege('authenticated', 'public.nep_accounts', 'role', 'SELECT');
+    UPDATE nep.accounts SET role = 'admin' WHERE id = local_id;
+    ASSERT EXISTS (SELECT 1 FROM public.nep_accounts WHERE id = local_id AND role = 'admin');
     ASSERT NOT has_function_privilege('authenticated', 'public.nep_change_password(uuid,text,text)', 'EXECUTE');
     ASSERT NOT public.nep_change_password(local_id, 'wrong-hash', 'updated-hash');
     ASSERT public.nep_change_password(local_id, 'fixture-hash', 'updated-hash');

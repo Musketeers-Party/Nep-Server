@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"nep-server/internal/utils"
@@ -41,8 +42,11 @@ func (h BaseHandler) DecodeJSON(c *gin.Context, dst any, maxBytes int64) bool {
 		}
 	}
 	var tooLarge *http.MaxBytesError
+	var invalidDateTime *time.ParseError
 	if errors.As(err, &tooLarge) {
 		h.RespondError(c, &Problem{http.StatusRequestEntityTooLarge, utils.InvalidInput, "Request body too large"})
+	} else if errors.As(err, &invalidDateTime) {
+		h.RespondError(c, &Problem{http.StatusBadRequest, utils.InvalidInput, "Invalid date-time; use RFC 3339"})
 	} else {
 		h.RespondError(c, &Problem{http.StatusBadRequest, utils.InvalidInput, "Invalid JSON request"})
 	}

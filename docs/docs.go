@@ -145,60 +145,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/auth/me": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Users"
-                ],
-                "summary": "Get current user",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/core.APIResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/users.Profile"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "Too Many Requests",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/v1/auth/password": {
             "patch": {
                 "security": [
@@ -935,6 +881,59 @@ const docTemplate = `{
             }
         },
         "/v1/users/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the profile and the public Supabase Storage avatar URL when an avatar has been uploaded.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Get current user",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/core.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/users.Profile"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    }
+                }
+            },
             "patch": {
                 "security": [
                     {
@@ -1195,7 +1194,9 @@ const docTemplate = `{
                     "minimum": 0
                 },
                 "captured_at": {
-                    "type": "string"
+                    "description": "CapturedAt is the RFC 3339 time of the GPS fix. Use a fix no more than 30 seconds old.",
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "latitude": {
                     "type": "number",
@@ -1219,7 +1220,8 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "hint": {
                     "type": "string"
@@ -1242,7 +1244,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "recorded": {
                     "type": "boolean"
@@ -1267,7 +1270,8 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "expires_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "hint": {
                     "type": "string"
@@ -1386,6 +1390,19 @@ const docTemplate = `{
                 }
             }
         },
+        "rbac.Role": {
+            "type": "string",
+            "enum": [
+                "guest",
+                "user",
+                "admin"
+            ],
+            "x-enum-varnames": [
+                "Guest",
+                "User",
+                "Admin"
+            ]
+        },
         "telemetry.batchInput": {
             "type": "object",
             "required": [
@@ -1463,7 +1480,8 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "anonymous",
-                "id"
+                "id",
+                "role"
             ],
             "properties": {
                 "anonymous": {
@@ -1479,6 +1497,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "role": {
+                    "$ref": "#/definitions/rbac.Role"
                 },
                 "username": {
                     "type": "string"

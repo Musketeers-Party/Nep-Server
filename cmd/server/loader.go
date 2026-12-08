@@ -10,6 +10,7 @@ import (
 	"nep-server/internal/auth"
 	"nep-server/internal/database"
 	"nep-server/internal/gems"
+	"nep-server/internal/rbac"
 	"nep-server/internal/telemetry"
 	"nep-server/internal/users"
 	"nep-server/internal/utils"
@@ -23,6 +24,10 @@ import (
 
 func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	identity, err := auth.NewModule(container)
+	if err != nil {
+		return nil, err
+	}
+	policy, err := rbac.Load()
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +53,7 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 		)
 		c.Abort()
 	}))
+	engine.Use(identity.Authorize(policy))
 	engine.HandleMethodNotAllowed = true
 	engine.NoRoute(func(c *gin.Context) {
 		handler.RespondError(
@@ -63,7 +69,7 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	})
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
-	module.New(identity, users.NewModule(container, identity), gems.NewModule(container, identity), telemetry.NewModule(container, identity)).
+	module.New(identity, users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container)).
 		RegisterAt(engine.Group("/v1"))
 	return engine, nil
 }

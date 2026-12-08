@@ -1,0 +1,29 @@
+{
+  "roles": ["guest", "user", "admin"],
+  "inherits": {
+    "user": ["guest"],
+    "admin": ["user"]
+  },
+  "api": {
+    "guest": [
+      "GET:/healthz",
+      "GET:/docs/*",
+      "POST:/v1/auth/login",
+      "POST:/v1/auth/register",
+      "GET:/v1/policy"
+    ],
+    "user": [
+      "PATCH:/v1/auth/password",
+      "GET:/v1/users/me",
+      "PATCH:/v1/users/me",
+      "POST:/v1/users/me/avatar",
+      "POST:/v1/gems",
+      "POST:/v1/gems/nearby",
+      "POST:/v1/gems/:id/unlock",
+      "POST:/v1/gems/:id/rating",
+      "POST:/v1/gems/:id/reports",
+      "POST:/v1/telemetry"
+    ],
+    "admin": ["*"]
+  }
+}
