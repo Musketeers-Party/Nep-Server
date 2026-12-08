@@ -1,9 +1,6 @@
 package telemetry
 
 import (
-	"net/http"
-
-	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
 	"github.com/gin-gonic/gin"
@@ -22,7 +19,7 @@ type Handler struct {
 // @Produce json
 // @Security BearerAuth
 // @Param batch body batchInput true "Telemetry events"
-// @Success 200 {object} core.APIResponse
+// @Success 204 "Events stored"
 // @Failure 400,401,413,429,503 {object} core.APIResponse
 // @Router /v1/telemetry [post]
 func (h *Handler) collect(c *gin.Context) {
@@ -34,5 +31,5 @@ func (h *Handler) collect(c *gin.Context) {
 		h.RespondError(c, err)
 		return
 	}
-	h.JSON(c, http.StatusOK, utils.Success, "Telemetry accepted", nil)
+	h.NoContent(c)
 }

@@ -8,7 +8,7 @@ Gin serves `/v1`. In `internal/auth`, `internal/gems`, and `internal/telemetry`,
 2. Install Goose with `go install github.com/pressly/goose/v3/cmd/goose@v3.26.0`. With a migration-capable PostgreSQL connection URI in `GOOSE_DBSTRING`, run `goose -dir migrations postgres up`. The runtime uses PostgREST and does not need that connection URI. On a local PostgreSQL instance without Supabase, create `anon`, `authenticated`, and `service_role` first. `goose -dir migrations postgres down` rolls back one migration; rolling back the initial schema deletes Gem data.
 3. Run `go run ./cmd/server` (or `docker compose up --build`). Confirm DB readiness with `curl -f http://localhost:8080/healthz`. Put the server behind HTTPS for mobile use. The per-process login limiter uses the direct peer IP; deployments behind a reverse proxy should enforce a per-client limit there.
 
-Set `AUTH_SIGNING_SECRET` to a high-entropy secret of at least 32 bytes to enable password registration and login. To provision a tester from the server, pass the password on stdin rather than the command line (Bash example):
+Set `AUTH_SIGNING_SECRET` to a high-entropy secret of at least 32 ASCII characters to enable password registration and login. To provision a tester from the server, pass the password on stdin rather than the command line (Bash example):
 
 ```bash
 read -rs -p 'New tester password: ' password
@@ -16,9 +16,17 @@ printf '%s\n' "$password" | go run ./cmd/server create-user pilot-tester
 unset password
 ```
 
-- `POST /v1/auth/register` takes `username` and `password` and returns the new profile. Usernames are normalized to lowercase; passwords must be 12–72 bytes. A duplicate username returns `409 USERNAME_TAKEN`.
-- `POST /v1/auth/login` takes the same fields and returns a one-hour bearer token.
-- `GET /v1/auth/me` takes `Authorization: Bearer <token>` and returns `id`, optional `username`, and `anonymous`. It accepts either a Nép login token or a Supabase token and never returns the password hash.
+Auth accepts `application/x-www-form-urlencoded`; existing JSON clients are also supported. Apply migration `00004` before deploying these endpoints.
+
+- `POST /v1/auth/register`: send a password of 6–12 characters and at least one of `username` or `email`. Identifiers are normalized to lowercase. Duplicates return `409 USERNAME_TAKEN` or `409 EMAIL_TAKEN`. Email is a sign-in identifier and is not verified.
+- `POST /v1/auth/login`: send one `identifier` (a username or email) and `password` to get a one-hour bearer token. The legacy `username` field and the explicit `email` field also work in place of `identifier`.
+- `GET /v1/auth/me`: send `Authorization: Bearer <token>` to get `id`, `anonymous`, and any username or email on the account. It accepts either a Nép login token or a Supabase token and never returns the password hash.
+
+```sh
+curl http://localhost:8080/v1/auth/login \
+  --data-urlencode 'identifier=pilot@example.org' \
+  --data-urlencode 'password=example123'
+```
 
 ## JSON responses
 
@@ -56,7 +64,7 @@ Set `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET`, and a bucket-scoped `INFLUX_TOK
 }
 ```
 
-Send to `POST /v1/telemetry` with a bearer token and a current timestamp. A `200 SUCCESS` response without `data` acknowledges storage; on `503`, retry the identical event. Gem requests do not depend on InfluxDB.
+Send to `POST /v1/telemetry` with a bearer token and a current timestamp. `204 No Content` acknowledges storage; there is no response body to parse. Failures still use the JSON envelope. On `503`, retry the identical event. Gem requests do not depend on InfluxDB.
 
 ## Checks
 

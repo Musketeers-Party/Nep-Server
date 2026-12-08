@@ -23,4 +23,5 @@ const (
 	Forbidden           Code = "FORBIDDEN"
 	Conflict            Code = "CONFLICT"
 	UsernameTaken       Code = "USERNAME_TAKEN"
+	EmailTaken          Code = "EMAIL_TAKEN"
 )

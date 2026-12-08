@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,7 +23,8 @@ import (
 
 func TestRoutesAndTelemetry(t *testing.T) {
 	const subject = "0ac246ac-28e8-44b0-b666-8fde39499a27"
-	const password = "test password"
+	const password = "a+b123"
+	const email = "pilot+tester@example.com"
 	var storedHash atomic.Pointer[string]
 	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -30,11 +32,11 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		case "/rest/v1/nep_readiness":
 			fmt.Fprint(w, `{"ready":true}`)
 		case "/rest/v1/nep_accounts":
-			if r.URL.Query().Get("id") == "eq."+subject && r.URL.Query().Get("select") == "id,username" {
-				fmt.Fprintf(w, `[{"id":%q,"username":"pilot-tester"}]`, subject)
+			if r.URL.Query().Get("id") == "eq."+subject && r.URL.Query().Get("select") == "id,username,email" {
+				fmt.Fprintf(w, `[{"id":%q,"username":"pilot-tester","email":%q}]`, subject, email)
 				return
 			}
-			if r.URL.Query().Get("username") != "eq.pilot-tester" {
+			if r.URL.Query().Get("username") != "eq.pilot-tester" && r.URL.Query().Get("email") != "eq."+email {
 				fmt.Fprint(w, `[]`)
 				return
 			}
@@ -43,23 +45,31 @@ func TestRoutesAndTelemetry(t *testing.T) {
 			} else {
 				fmt.Fprint(w, `[]`)
 			}
-		case "/rest/v1/rpc/nep_create_account":
+		case "/rest/v1/rpc/nep_register_account":
 			var payload struct {
 				Username string `json:"p_username"`
+				Email    string `json:"p_email"`
 				Hash     string `json:"p_hash"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Username != "pilot-tester" ||
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Email != email ||
 				bcrypt.CompareHashAndPassword([]byte(payload.Hash), []byte(password)) != nil {
-				t.Error("registration did not send the normalized username and a bcrypt hash")
+				t.Error("registration did not send a normalized email and a bcrypt hash")
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			if !storedHash.CompareAndSwap(nil, &payload.Hash) {
-				w.WriteHeader(http.StatusConflict)
-				fmt.Fprint(w, `{"code":"23505","message":"duplicate username"}`)
+				w.WriteHeader(http.StatusBadRequest)
+				code := "EMAIL_TAKEN"
+				if payload.Username == "pilot-tester" {
+					code = "USERNAME_TAKEN"
+				}
+				fmt.Fprintf(w, `{"code":"P0001","message":%q}`, code)
 				return
 			}
-			fmt.Fprintf(w, `{"id":%q,"username":"pilot-tester","anonymous":false}`, subject)
+			if payload.Username != "pilot-tester" {
+				t.Error("registration did not normalize the username")
+			}
+			fmt.Fprintf(w, `{"id":%q,"username":"pilot-tester","email":%q,"anonymous":false}`, subject, email)
 		case "/rest/v1/rpc/nep_nearby":
 			fmt.Fprint(w, `[]`)
 		case "/rest/v1/rpc/nep_post":
@@ -108,9 +118,10 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(method, path, body, token string, want int) *httptest.ResponseRecorder {
+	send := func(method, path, body, token, contentType string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", contentType)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -118,6 +129,12 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		engine.ServeHTTP(out, req)
 		if out.Code != want {
 			t.Fatalf("%s %s: got %d (%s), want %d", method, path, out.Code, out.Body.String(), want)
+		}
+		if want == http.StatusNoContent {
+			if out.Body.Len() != 0 {
+				t.Fatalf("%s %s: expected an empty body, got %s", method, path, out.Body)
+			}
+			return out
 		}
 		var envelope struct {
 			Code     utils.Code      `json:"code"`
@@ -134,6 +151,14 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		}
 		return out
 	}
+	request := func(method, path, body, token string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		return send(method, path, body, token, "application/json", want)
+	}
+	form := func(path string, fields url.Values, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		return send("POST", path, fields.Encode(), "", "application/x-www-form-urlencoded", want)
+	}
 	request("GET", "/healthz", "", "", 200)
 	request("GET", "/v1/policy", "", "", 200)
 	request("GET", "/v1/unknown", "", "", 404)
@@ -141,23 +166,31 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	request("POST", "/v1/policy", "", "", 405)
 	request("POST", "/v1/gems/nearby", `{}`, "", 401)
 	request("GET", "/v1/auth/me", "", "", 401)
-	request("POST", "/v1/auth/register", `{"username":"pilot-tester","password":"too short"}`, "", 400)
-	registration := `{"username":"Pilot-Tester","password":"` + password + `"}`
-	created := request("POST", "/v1/auth/register", registration, "", 201)
+	request("POST", "/v1/auth/register", `{"username":"pilot-tester","password":"short"}`, "", 400)
+	registration := url.Values{"username": {"Pilot-Tester"}, "email": {strings.ToUpper(email)}, "password": {password}}
+	created := form("/v1/auth/register", registration, 201)
 	if !strings.Contains(created.Body.String(), `"data":{"id":"`+subject+`"`) ||
 		strings.Contains(created.Body.String(), "password") {
 		t.Fatal("registration did not return a safe profile", created.Body.String())
 	}
-	duplicate := request("POST", "/v1/auth/register", registration, "", 409)
+	duplicate := form("/v1/auth/register", registration, 409)
 	if !strings.Contains(duplicate.Body.String(), `"code":"USERNAME_TAKEN"`) {
 		t.Fatal("unexpected duplicate registration error", duplicate.Body.String())
 	}
+	registration.Del("username")
+	duplicateEmail := form("/v1/auth/register", registration, 409)
+	if !strings.Contains(duplicateEmail.Body.String(), `"code":"EMAIL_TAKEN"`) {
+		t.Fatal("unexpected duplicate email error", duplicateEmail.Body.String())
+	}
+	form("/v1/auth/register", url.Values{"email": {"bad@"}, "password": {password}}, 400)
 	wrong := request("POST", "/v1/auth/login", `{"username":"pilot-tester","password":"incorrect"}`, "", 401)
 	unknown := request("POST", "/v1/auth/login", `{"username":"unknown","password":"incorrect"}`, "", 401)
 	if wrong.Body.String() != unknown.Body.String() {
 		t.Fatal("credential responses disclose account existence")
 	}
-	login := request("POST", "/v1/auth/login", `{"username":"pilot-tester","password":"test password"}`, "", 200)
+	request("POST", "/v1/auth/login", `{"username":"pilot-tester","password":"`+password+`"}`, "", 200)
+	send("POST", "/v1/auth/login?identifier=pilot-tester", `password=test+password`, "", "application/x-www-form-urlencoded", 400)
+	login := form("/v1/auth/login", url.Values{"identifier": {strings.ToUpper(email)}, "password": {password}}, 200)
 	var credentials struct {
 		Data struct {
 			Token string `json:"access_token"`
@@ -168,7 +201,7 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	}
 	token := credentials.Data.Token
 	me := request("GET", "/v1/auth/me", "", token, 200)
-	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","anonymous":false}`) {
+	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false}`) {
 		t.Fatal("unexpected current user profile", me.Body.String())
 	}
 	nearby := request("POST", "/v1/gems/nearby", `{"latitude":0,"longitude":0}`, token, 200)
@@ -184,10 +217,7 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	}
 	event := fmt.Sprintf(`{"events":[{"event_id":"57bc02be-f533-4e55-9142-ab1688dfe81a","name":"location_permission_result.v1","app_release":"test","outcome":"denied","occurred_at":%q}]}`,
 		time.Now().UTC().Format(time.RFC3339Nano))
-	collected := request("POST", "/v1/telemetry", event, token, 200)
-	if strings.Contains(collected.Body.String(), `"data":`) {
-		t.Fatal("telemetry acknowledgement should omit data", collected.Body.String())
-	}
+	request("POST", "/v1/telemetry", event, token, http.StatusNoContent)
 	request("POST", "/v1/telemetry", strings.Replace(event, `"outcome":`, `"token":`, 1), token, 400)
 	outage.Store(true)
 	request("POST", "/v1/telemetry", event, token, 503)

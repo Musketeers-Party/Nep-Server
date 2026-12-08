@@ -59,8 +59,9 @@ const docTemplate = `{
         },
         "/v1/auth/login": {
             "post": {
+                "description": "Enter either a username or an email in the identifier field.",
                 "consumes": [
-                    "application/json"
+                    "application/x-www-form-urlencoded"
                 ],
                 "produces": [
                     "application/json"
@@ -68,16 +69,22 @@ const docTemplate = `{
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Sign in with a username and password",
+                "summary": "Sign in with a username or email",
                 "parameters": [
                     {
-                        "description": "Provisioned account credentials",
-                        "name": "credentials",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/auth.loginInput"
-                        }
+                        "type": "string",
+                        "description": "Username or email",
+                        "name": "identifier",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "password",
+                        "description": "Password",
+                        "name": "password",
+                        "in": "formData",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -117,6 +124,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/core.APIResponse"
                         }
                     },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
@@ -139,7 +152,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Includes username for Nép password accounts; Supabase tokens provide ID and anonymous status.",
+                "description": "Includes the stored username and email when present for Nép password accounts. Supabase tokens provide ID and anonymous status.",
                 "produces": [
                     "application/json"
                 ],
@@ -189,9 +202,9 @@ const docTemplate = `{
         },
         "/v1/auth/register": {
             "post": {
-                "description": "Passwords must be 12–72 bytes. Use the login endpoint to obtain a bearer token after registering.",
+                "description": "Provide a username, an email, or both. Choose a password of 6–12 characters. Sign in after registering to obtain a bearer token.",
                 "consumes": [
-                    "application/json"
+                    "application/x-www-form-urlencoded"
                 ],
                 "produces": [
                     "application/json"
@@ -202,13 +215,27 @@ const docTemplate = `{
                 "summary": "Register an account",
                 "parameters": [
                     {
-                        "description": "New account credentials",
-                        "name": "registration",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/auth.registrationInput"
-                        }
+                        "type": "string",
+                        "description": "Username",
+                        "name": "username",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Email",
+                        "name": "email",
+                        "in": "formData"
+                    },
+                    {
+                        "maxLength": 12,
+                        "minLength": 6,
+                        "type": "string",
+                        "format": "password",
+                        "description": "Password",
+                        "name": "password",
+                        "in": "formData",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -244,6 +271,12 @@ const docTemplate = `{
                     },
                     "413": {
                         "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/core.APIResponse"
                         }
@@ -776,11 +809,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
+                    "204": {
+                        "description": "Events stored"
                     },
                     "400": {
                         "description": "Bad Request",
@@ -817,22 +847,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "auth.loginInput": {
-            "type": "object",
-            "required": [
-                "password",
-                "username"
-            ],
-            "properties": {
-                "password": {
-                    "type": "string",
-                    "format": "password"
-                },
-                "username": {
-                    "type": "string"
-                }
-            }
-        },
         "auth.loginResult": {
             "type": "object",
             "properties": {
@@ -857,25 +871,13 @@ const docTemplate = `{
                 "anonymous": {
                     "type": "boolean"
                 },
+                "email": {
+                    "type": "string",
+                    "format": "email"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid"
-                },
-                "username": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.registrationInput": {
-            "type": "object",
-            "required": [
-                "password",
-                "username"
-            ],
-            "properties": {
-                "password": {
-                    "type": "string",
-                    "format": "password"
                 },
                 "username": {
                     "type": "string"
@@ -1217,7 +1219,8 @@ const docTemplate = `{
                 "METHOD_NOT_ALLOWED",
                 "FORBIDDEN",
                 "CONFLICT",
-                "USERNAME_TAKEN"
+                "USERNAME_TAKEN",
+                "EMAIL_TAKEN"
             ],
             "x-enum-varnames": [
                 "Success",
@@ -1238,7 +1241,8 @@ const docTemplate = `{
                 "MethodNotAllowed",
                 "Forbidden",
                 "Conflict",
-                "UsernameTaken"
+                "UsernameTaken",
+                "EmailTaken"
             ]
         }
     },

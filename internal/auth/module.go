@@ -35,6 +35,6 @@ func (m *Module) Register(api *gin.RouterGroup) {
 func (m *Module) Require(c *gin.Context) { m.handler.require(c) }
 
 func (m *Module) CreateAccount(ctx context.Context, username string, password []byte) error {
-	_, err := m.handler.service.createAccount(ctx, username, password)
+	_, err := m.handler.service.createAccount(ctx, username, "", password)
 	return err
 }
