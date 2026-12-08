@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"nep-server/internal/utils"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -19,25 +21,21 @@ func NewBaseHandler(logger *slog.Logger) BaseHandler {
 }
 
 type APIResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	Data    any    `json:"data,omitempty"`
-	Error   any    `json:"error,omitempty"`
+	Code     utils.Code `json:"code" binding:"required"`
+	Messages string     `json:"messages" binding:"required"`
+	Data     any        `json:"data,omitempty"`
 }
 
-func (h *BaseHandler) JSON(c *gin.Context, status int, data any) {
-	c.JSON(status, APIResponse{
-		Success: status < 400,
-		Data:    data,
-	})
+func (h BaseHandler) JSON(c *gin.Context, status int, code utils.Code, messages string, data any) {
+	c.JSON(status, APIResponse{Code: code, Messages: messages, Data: data})
 }
 
 func (h *BaseHandler) Success(c *gin.Context, data any) {
-	h.JSON(c, http.StatusOK, data)
+	h.JSON(c, http.StatusOK, utils.Success, "OK", data)
 }
 
 func (h *BaseHandler) Created(c *gin.Context, data any) {
-	h.JSON(c, http.StatusCreated, data)
+	h.JSON(c, http.StatusCreated, utils.Success, "Created", data)
 }
 
 func (h *BaseHandler) NoContent(c *gin.Context) {
@@ -45,7 +43,7 @@ func (h *BaseHandler) NoContent(c *gin.Context) {
 }
 
 func (h *BaseHandler) Accepted(c *gin.Context, data any) {
-	h.JSON(c, http.StatusAccepted, data)
+	h.JSON(c, http.StatusAccepted, utils.Success, "Accepted", data)
 }
 
 func (h *BaseHandler) BadRequest(c *gin.Context, err error) {
@@ -95,10 +93,26 @@ func (h *BaseHandler) Error(c *gin.Context, status int, message string, err erro
 		}
 	}
 
-	c.JSON(status, APIResponse{
-		Success: false,
-		Message: message,
-	})
+	code := utils.InternalError
+	switch status {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge:
+		code = utils.InvalidInput
+	case http.StatusUnauthorized:
+		code = utils.Unauthorized
+	case http.StatusForbidden:
+		code = utils.Forbidden
+	case http.StatusNotFound:
+		code = utils.NotFound
+	case http.StatusMethodNotAllowed:
+		code = utils.MethodNotAllowed
+	case http.StatusConflict:
+		code = utils.Conflict
+	case http.StatusTooManyRequests:
+		code = utils.RateLimited
+	case http.StatusServiceUnavailable:
+		code = utils.ServiceUnavailable
+	}
+	h.JSON(c, status, code, message, nil)
 }
 
 func (h *BaseHandler) BindJSON(c *gin.Context, dst any) bool {

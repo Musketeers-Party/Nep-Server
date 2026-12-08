@@ -1,0 +1,32 @@
+name: Verify backend
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: verification-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GOOSE_DBSTRING: postgres://postgres:verification-only@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./...
+      - run: go build ./...
+      - name: Verify PostgreSQL migrations and Gem operations
+        run: |
+          go install github.com/pressly/goose/v3/cmd/goose@v3.26.0
+          psql "$GOOSE_DBSTRING" -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
+          goose -dir migrations postgres up
+          psql "$GOOSE_DBSTRING" -v ON_ERROR_STOP=1 -f migrations/checks/pilot.sql

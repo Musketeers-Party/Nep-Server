@@ -2,10 +2,12 @@
 
 ## Local verification
 
-- Run Go commands from the module root (`module nep-server`, Go `1.27.4`). Use `go test ./...` and `go build ./...`. There are no tests yet; these checks compile the shared packages.
-- `cmd/server/` and `internal/` are scaffolding. `go run ./cmd/server` cannot start a server until a `main` package is added. `.env.example` lists `PORT`, `SUPABASE_URL`, and `SUPABASE_KEY`, but nothing currently loads them or connects to Supabase. `go.mod` lists two Supabase client families; neither is wired in.
+- From the module root, run `go test ./...`, `go build ./...`, and `go run ./cmd/server`. Set the server-only Supabase key via `.env` or the environment, and apply `migrations/` before checking `/healthz`.
+- `internal/database` initializes the shared Supabase client. Each feature owns its `model.go`, `repository.go` (query builder/RPC or InfluxDB), `service.go` (business logic), and `handler.go` (Gin input/output). Keep SQL in Goose migrations: Gem tables live in private `nep`, and only `service_role` can call the public RPCs.
 
 ## HTTP wiring
 
-- The Gin registry in `pkg/module/registry.go` creates `/api` and passes that group to each `Module.Register(*gin.RouterGroup)`. Register routes relative to that group so `/api` is not repeated.
-- `pkg/core.BaseHandler` wraps JSON in `APIResponse`; error helpers log the underlying error and send a generic message. `BindJSON` writes a `400` and returns `false` on failure, so the caller must return immediately.
+- The server uses `RegisterAt` with `/v1`; feature `module.go` files register relative paths. The legacy `Registry.Register` still defaults to `/api`.
+- JSON endpoints use `BaseHandler.JSON` and `RespondError` for `{code,messages,data?}`. Reuse codes from `internal/utils/code.go`, omit `data` when absent, and use `200` for a body-bearing acknowledgement instead of `204`. Return immediately if `DecodeJSON` returns `false`.
+- Use `core.Limit` for per-key, per-process request limits; modules choose the key and quota.
+- After updating API annotations or models, regenerate `docs/docs.go` with `go tool swag init -g cmd/server/main.go --parseInternal --outputTypes go`. The server exposes the generated Swagger spec at `/docs/doc.json`.

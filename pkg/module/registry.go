@@ -13,8 +13,10 @@ func New(modules ...Module) *Registry {
 }
 
 func (r *Registry) Register(engine *gin.Engine) {
-	api := engine.Group("/api")
+	r.RegisterAt(engine.Group("/api"))
+}
 
+func (r *Registry) RegisterAt(api *gin.RouterGroup) {
 	for _, module := range r.modules {
 		module.Register(api)
 	}
