@@ -14,7 +14,9 @@ import (
 )
 
 var unauthorized = &core.Problem{
-	Status: http.StatusUnauthorized, Code: utils.Unauthorized, Message: "Invalid or expired bearer token",
+	Status:  http.StatusUnauthorized,
+	Code:    utils.Unauthorized,
+	Message: "Invalid or expired bearer token",
 }
 
 type Identity struct {
@@ -33,13 +35,22 @@ func (a *Service) verify(ctx context.Context, raw string) (Identity, error) {
 		jwt.RegisteredClaims
 		Anonymous bool `json:"is_anonymous"`
 	}
-	_, err := jwt.ParseWithClaims(raw, &claims, func(token *jwt.Token) (any, error) {
-		if claims.Issuer != a.provider.issuer {
-			return nil, errors.New("unknown token issuer")
-		}
-		return a.provider.key(ctx, token)
-	}, jwt.WithValidMethods([]string{"ES256", "RS256"}),
-		jwt.WithIssuer(a.provider.issuer), jwt.WithAudience("authenticated"), jwt.WithExpirationRequired())
+	_, err := jwt.ParseWithClaims(
+		raw,
+		&claims,
+		func(token *jwt.Token) (any, error) {
+			if claims.Issuer != a.provider.issuer {
+				return nil, errors.New("unknown token issuer")
+			}
+			return a.provider.key(ctx, token)
+		},
+		jwt.WithValidMethods([]string{"ES256", "RS256"}),
+		jwt.WithIssuer(
+			a.provider.issuer,
+		),
+		jwt.WithAudience("authenticated"),
+		jwt.WithExpirationRequired(),
+	)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -58,7 +69,9 @@ func (a *Service) authenticate(ctx context.Context, token string) (Identity, err
 	role, err := a.repo.accountRole(ctx, caller.ID)
 	if err != nil || (role != "" && !role.Valid()) {
 		return Identity{}, &core.Problem{
-			Status: http.StatusServiceUnavailable, Code: utils.ServiceUnavailable, Message: "Unable to verify account access",
+			Status:  http.StatusServiceUnavailable,
+			Code:    utils.ServiceUnavailable,
+			Message: "Unable to verify account access",
 		}
 	}
 	if role == "" {

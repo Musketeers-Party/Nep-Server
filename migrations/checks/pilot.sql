@@ -18,12 +18,12 @@ DECLARE
 BEGIN
     ASSERT NOT has_function_privilege('anon', 'public.nep_unlock(uuid,uuid,jsonb)', 'EXECUTE');
     ASSERT NOT has_function_privilege('authenticated', 'public.nep_nearby(jsonb)', 'EXECUTE');
-    ASSERT NOT has_table_privilege('anon', 'public.nep_accounts', 'SELECT');
     ASSERT has_function_privilege('service_role', 'public.nep_unlock(uuid,uuid,jsonb)', 'EXECUTE');
-    ASSERT NOT has_table_privilege('service_role', 'public.nep_accounts', 'SELECT');
-    ASSERT NOT has_function_privilege('service_role', 'public.nep_register_account(text,text,text)', 'EXECUTE');
-    ASSERT NOT has_function_privilege('service_role', 'public.nep_change_password(uuid,text,text)', 'EXECUTE');
-    ASSERT NOT has_function_privilege('service_role', 'public.nep_set_avatar(uuid,boolean,text)', 'EXECUTE');
+    ASSERT to_regclass('public.nep_accounts') IS NULL AND to_regclass('nep.accounts') IS NULL;
+    ASSERT to_regprocedure('public.nep_register_account(text,text,text)') IS NULL;
+    ASSERT to_regprocedure('public.nep_change_password(uuid,text,text)') IS NULL;
+    ASSERT to_regprocedure('public.nep_set_avatar(uuid,boolean,text)') IS NULL;
+    ASSERT to_regprocedure('public.nep_post(uuid,uuid,text,text,jsonb,boolean,timestamp with time zone)') IS NULL;
     ASSERT NOT has_function_privilege('authenticated', 'public.nep_account_role(uuid)', 'EXECUTE');
     ASSERT public.nep_account_role(author) IS NULL;
     INSERT INTO auth.users (id, email) VALUES (author, test_username || '@example.org'), (visitor, NULL);
@@ -46,8 +46,8 @@ BEGIN
     first_pin := public.nep_post(author, request_id, 'story','Test message',fix,NULL);
     gem_id := (first_pin->>'id')::uuid;
     ASSERT first_pin = public.nep_post(author, request_id, 'story','Test message',fix,NULL);
-    ASSERT EXISTS (SELECT 1 FROM nep.gems WHERE id=gem_id AND supabase_author_id=author
-        AND local_author_id IS NULL AND original_expiry=created_at + interval '24 hours');
+    ASSERT EXISTS (SELECT 1 FROM nep.gems WHERE id=gem_id AND author_id=author
+        AND original_expiry=created_at + interval '24 hours');
     BEGIN
         PERFORM public.nep_post(author, request_id, 'story','Different message',fix,NULL);
         RAISE EXCEPTION 'expected idempotency conflict';
@@ -64,7 +64,7 @@ BEGIN
     custom_pin := public.nep_post(author, gen_random_uuid(), 'story','Long-lived test',fix,custom_expiry);
     custom_id := (custom_pin->>'id')::uuid;
     ASSERT (custom_pin->>'expires_at')::timestamptz = custom_expiry;
-    ASSERT EXISTS (SELECT 1 FROM nep.gems WHERE id=custom_id AND supabase_author_id=author AND local_author_id IS NULL);
+    ASSERT EXISTS (SELECT 1 FROM nep.gems WHERE id=custom_id AND author_id=author);
     BEGIN
         PERFORM public.nep_post(author, gen_random_uuid(), 'story','Too long',fix,clock_timestamp() + interval '721 hours');
         RAISE EXCEPTION 'expected expiry rejection';

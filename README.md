@@ -10,13 +10,43 @@ Gin serves `/v1`. Auth middleware verifies Supabase sessions and enforces roles.
 
 ## Mobile authentication
 
-Apply migration `00009_supabase_auth.sql` with the backend update. Use the Supabase client in the app with the project URL and **publishable key**:
+Run `./migrate.sh` with the backend update. Migration `00010` removes the old password table and functions. It refuses to run if any local accounts or profiles remain. Supabase users, profiles and Gems are preserved.
+
+Use the Supabase client in the app with the project URL and **publishable key**:
 
 - Use `supabase.auth.signUp({ email, password })` and `signInWithPassword({ email, password })`, or `signInAnonymously()` for a guest session. If email confirmation is enabled, confirm the email before expecting an access token. Username is a display field, not a sign-in credential.
 - Let the SDK persist and refresh the session. Send `Authorization: Bearer <session.access_token>` to Gin for protected routes. The backend does not receive passwords or refresh tokens.
 - Use `supabase.auth.updateUser({ password: newPassword })` for password changes, `resetPasswordForEmail` for recovery, and `signOut()` to sign out. Configure the app's recovery/confirmation redirects in Supabase when using deep links.
 
-The old `/v1/auth/login`, `/v1/auth/register`, and `/v1/auth/password` routes and Nép-issued tokens are retired. Legacy database records are retained for rollback; they do not sign in through Supabase.
+### Get a bearer token
+
+Use the session returned by Supabase, or call `getSession()` for the current cached session:
+
+```ts
+const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+if (error) throw error;
+
+const response = await fetch(`${apiBaseUrl}/v1/users/me`, {
+  headers: { Authorization: `Bearer ${data.session.access_token}` },
+});
+```
+
+To test from a terminal without a password account, enable anonymous sign-ins in Supabase and use the project URL and publishable key:
+
+```sh
+ACCESS_TOKEN=$(curl -fsS "$SUPABASE_URL/auth/v1/signup" \
+  -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+  -H 'Content-Type: application/json' --data '{}' |
+  jq -er '.access_token') &&
+curl -fsS http://localhost:8080/v1/users/me \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+In Swagger at `/docs/index.html`, select **Authorize** and enter `Bearer <access_token>`. Use the session access token, not the project's publishable key, secret key, or refresh token.
+
+### How Gin verifies the token
+
+Gin verifies the JWT signature using the configured Supabase project's public keys at `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`. It selects the key by `kid`, allows only ES256 or RS256, and checks the issuer is exactly `${SUPABASE_URL}/auth/v1`, the audience includes `authenticated`, the token has not expired, and the subject is a valid user UUID. It then checks the user and their current Nép role in the database. A decoded payload or client-supplied role does not grant access.
 
 ## JSON responses
 
