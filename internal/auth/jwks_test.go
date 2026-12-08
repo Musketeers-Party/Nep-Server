@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"nep-server/internal/rbac"
-
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -43,10 +41,7 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 		}}})
 	}))
 	defer server.Close()
-	a, err := newService(nil, "", server.URL+"/auth/v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := newService(nil, server.URL+"/auth/v1")
 	const subject = "0ac246ac-28e8-44b0-b666-8fde39499a27"
 	now := time.Now()
 	sign := func(private *ecdsa.PrivateKey, kid, audience string, exp time.Time) string {
@@ -64,14 +59,18 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 	}
 	valid := sign(key, "first", "authenticated", now.Add(time.Hour))
 	caller, err := a.verify(t.Context(), valid)
-	if err != nil || caller.ID != subject || !caller.Anonymous || caller.Local {
+	if err != nil || caller.ID != subject || !caller.Anonymous {
 		t.Fatalf("valid token rejected: %+v %v", caller, err)
 	}
-	caller, err = a.authenticate(t.Context(), valid)
-	if err != nil || caller.Role != rbac.User {
-		t.Fatalf("Supabase claims must not grant admin: %+v %v", caller, err)
+	legacy, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Issuer: "nep-server", Subject: subject, Audience: jwt.ClaimStrings{"nep-api"},
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+	}).SignedString([]byte("test-secret-not-used-in-production"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, raw := range []string{
+		legacy,
 		sign(key, "first", "wrong-audience", now.Add(time.Hour)),
 		sign(key, "first", "authenticated", now.Add(-time.Hour)),
 		sign(second, "first", "authenticated", now.Add(time.Hour)),

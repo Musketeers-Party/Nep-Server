@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"net/http"
 	"strings"
 
@@ -19,14 +18,19 @@ func (m *Module) Authorize(policy rbac.Policy) gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		adminOnly := !policy.Allows(rbac.User, method, route)
 
 		var caller Identity
 		var err error = unauthorized
 		parts := strings.Fields(c.GetHeader("Authorization"))
 		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(parts[1]) <= 8192 {
-			caller, err = m.handler.service.authenticate(c.Request.Context(), parts[1])
+			caller, err = m.service.authenticate(c.Request.Context(), parts[1])
 		}
 		if err != nil {
+			if adminOnly {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			if err == unauthorized {
 				c.Header("WWW-Authenticate", "Bearer")
 			}
@@ -35,8 +39,12 @@ func (m *Module) Authorize(policy rbac.Policy) gin.HandlerFunc {
 			return
 		}
 		if !policy.Allows(caller.Role, method, route) {
+			if adminOnly {
+				c.AbortWithStatus(http.StatusNotFound)
+				return
+			}
 			m.handler.RespondError(c, &core.Problem{
-				Status: http.StatusForbidden, Code: utils.Forbidden, Message: "Your role cannot access this endpoint",
+				Status: http.StatusForbidden, Code: utils.Forbidden, Message: "Access denied",
 			})
 			c.Abort()
 			return
@@ -44,27 +52,6 @@ func (m *Module) Authorize(policy rbac.Policy) gin.HandlerFunc {
 		c.Set("nep.identity", caller)
 		c.Next()
 	}
-}
-
-func (a *Service) authenticate(ctx context.Context, token string) (Identity, error) {
-	caller, err := a.verify(ctx, token)
-	if err != nil {
-		return Identity{}, unauthorized
-	}
-	caller.Role = rbac.User
-	if caller.Local {
-		role, found, err := a.repo.accountRole(ctx, caller.ID)
-		if err != nil || (found && !role.Valid()) {
-			return Identity{}, &core.Problem{
-				Status: http.StatusServiceUnavailable, Code: utils.ServiceUnavailable, Message: "Unable to verify account role",
-			}
-		}
-		if !found {
-			return Identity{}, unauthorized
-		}
-		caller.Role = role
-	}
-	return caller, nil
 }
 
 func CurrentIdentity(c *gin.Context) Identity {

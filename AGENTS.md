@@ -10,4 +10,5 @@
 - The server uses `RegisterAt` with `/v1`; feature `module.go` files register relative paths. The legacy `Registry.Register` still defaults to `/api`.
 - JSON endpoints use `BaseHandler.JSON` and `RespondError` for `{code,messages,data?}`. Reuse codes from `internal/utils/code.go` and omit `data` when absent. Telemetry success is `204` with no body. Return immediately if `DecodeJSON` returns `false`.
 - Use `core.Limit` for per-key, per-process request limits; modules choose the key and quota.
+- Register new public or user routes in `internal/rbac/policy.json` using `METHOD:Gin route template`. Gin only accepts Supabase Auth access tokens. Roles come from `nep.account_roles`; Supabase users without an override default to `user`.
 - After updating API annotations or models, regenerate `docs/docs.go` with `go tool swag init -g cmd/server/main.go --parseInternal --outputTypes go`. The server exposes the generated Swagger spec at `/docs/doc.json`.

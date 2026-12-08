@@ -17,19 +17,19 @@ type Repository struct {
 
 func (r *Repository) profile(ctx context.Context, who auth.Identity) (profileRecord, error) {
 	return profileRPC[profileRecord](ctx, r, "nep_user_profile", map[string]any{
-		"p_id": who.ID, "p_local": who.Local,
+		"p_id": who.ID,
 	})
 }
 
 func (r *Repository) updateUsername(ctx context.Context, who auth.Identity, username string) (profileRecord, error) {
 	return profileRPC[profileRecord](ctx, r, "nep_update_username", map[string]any{
-		"p_id": who.ID, "p_local": who.Local, "p_username": username,
+		"p_id": who.ID, "p_username": username,
 	})
 }
 
 func (r *Repository) setAvatar(ctx context.Context, who auth.Identity, key string) (avatarUpdate, error) {
 	return profileRPC[avatarUpdate](ctx, r, "nep_set_avatar", map[string]any{
-		"p_id": who.ID, "p_local": who.Local, "p_key": key,
+		"p_id": who.ID, "p_key": key,
 	})
 }
 

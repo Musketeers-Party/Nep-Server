@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"nep-server/internal/auth"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
@@ -25,7 +26,7 @@ func (s *Service) policy() policy {
 	return policy{
 		UnlockRadiusM: 20, MaxAccuracyM: 15, MaxFixAgeSeconds: 30,
 		BaseTTLSeconds: 86400, GoodDeltaSeconds: 7200,
-		TrapDeltaSeconds: -14400, ExpiryCapSeconds: 172800,
+		TrapDeltaSeconds: -14400, ExpiryCapSeconds: 30 * 86400,
 		Categories: []string{"scenery", "food", "story", "other"},
 	}
 }
@@ -38,13 +39,22 @@ func (s *Service) unlock(ctx context.Context, user, id string, fix Fix) (Unlocke
 	return s.repo.Unlock(ctx, user, id, fix)
 }
 
-func (s *Service) create(ctx context.Context, user string, input postInput) (Pin, error) {
+func (s *Service) create(ctx context.Context, author auth.Identity, input postInput) (CreatedGem, error) {
 	message := strings.TrimSpace(input.Message)
-	if input.RequestID == uuid.Nil || message == "" || strings.ContainsRune(message, 0) ||
+	if message == "" || strings.ContainsRune(message, 0) ||
 		utf8.RuneCountInString(message) > 280 {
-		return Pin{}, invalid
+		return CreatedGem{}, invalid
 	}
-	return s.repo.CreateGem(ctx, user, input.RequestID.String(), input.Category, message, input.Fix)
+	requestID := input.RequestID
+	if requestID == uuid.Nil {
+		var err error
+		requestID, err = uuid.NewRandom()
+		if err != nil {
+			return CreatedGem{}, err
+		}
+	}
+	pin, err := s.repo.CreateGem(ctx, author, requestID.String(), input.Category, message, input.Fix, input.ExpiresAt)
+	return CreatedGem{Pin: pin, RequestID: requestID}, err
 }
 
 func (s *Service) rate(ctx context.Context, user, id string, input ratingInput) (Rating, error) {

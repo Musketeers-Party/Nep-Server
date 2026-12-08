@@ -40,15 +40,22 @@ type Rating struct {
 	Recorded  bool      `json:"recorded"`
 }
 
+type CreatedGem struct {
+	Pin
+	RequestID uuid.UUID `json:"request_id" format:"uuid"`
+}
+
 type ReportResult struct {
 	Recorded bool `json:"recorded"`
 }
 
 type postInput struct {
-	Fix       Fix       `json:"fix"        binding:"required"`
-	Message   string    `json:"message"    binding:"required" maxlength:"280"`
-	Category  string    `json:"category"   binding:"required"                 enums:"scenery,food,story,other"`
-	RequestID uuid.UUID `json:"request_id" binding:"required"                                                  format:"uuid"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty" format:"date-time"`
+	Fix       Fix        `json:"fix"        binding:"required"`
+	Message   string     `json:"message"    binding:"required" maxlength:"280"`
+	Category  string     `json:"category"   binding:"required"                 enums:"scenery,food,story,other"`
+	// RequestID is optional. Send the same ID when retrying a post that must not be duplicated.
+	RequestID uuid.UUID `json:"request_id,omitempty" format:"uuid"`
 }
 
 type ratingInput struct {

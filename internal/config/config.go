@@ -15,7 +15,6 @@ type Config struct {
 	Port         string
 	SupabaseURL  string
 	SupabaseKey  string
-	AuthSecret   string
 	InfluxURL    string
 	InfluxToken  string
 	InfluxOrg    string
@@ -37,8 +36,8 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		Port: os.Getenv("PORT"), SupabaseURL: strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"),
-		SupabaseKey: os.Getenv("SUPABASE_KEY"), AuthSecret: os.Getenv("AUTH_SIGNING_SECRET"),
-		InfluxURL: os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
+		SupabaseKey: os.Getenv("SUPABASE_KEY"),
+		InfluxURL:   os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
 		InfluxOrg: os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
 		Environment: os.Getenv("APP_ENV"),
 		AvatarS3: AvatarS3{

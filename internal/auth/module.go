@@ -1,43 +1,31 @@
 package auth
 
 import (
-	"context"
+	"net/http"
+	"time"
 
 	"nep-server/internal/app"
 	"nep-server/pkg/core"
-
-	"github.com/gin-gonic/gin"
 )
 
 type Module struct {
-	handler *Handler
+	handler core.BaseHandler
+	service *Service
 }
 
-func NewModule(c *app.Container) (*Module, error) {
-	service, err := newService(
-		&Repository{client: c.DB},
-		c.Config.AuthSecret,
-		c.Config.SupabaseURL+"/auth/v1",
-	)
-	if err != nil {
-		return nil, err
+func NewModule(c *app.Container) *Module {
+	return &Module{
+		handler: core.NewBaseHandler(c.Logger.With("module", "auth")),
+		service: newService(&Repository{client: c.DB}, c.Config.SupabaseURL+"/auth/v1"),
 	}
-	return &Module{handler: &Handler{
-		BaseHandler: core.NewBaseHandler(c.Logger.With("module", "auth")),
-		service:     service,
-	}}, nil
 }
 
-func (m *Module) Register(api *gin.RouterGroup) {
-	auth := api.Group("/auth")
-	h := m.handler
-	clientIP := func(c *gin.Context) string { return c.ClientIP() }
-	auth.POST("/login", core.Limit(h.BaseHandler, 10, clientIP), h.login)
-	auth.POST("/register", core.Limit(h.BaseHandler, 5, clientIP), h.register)
-	auth.PATCH("/password", core.Limit(h.BaseHandler, 5, Subject), h.changePassword)
-}
-
-func (m *Module) CreateAccount(ctx context.Context, username string, password []byte) error {
-	_, err := m.handler.service.createAccount(ctx, username, "", password)
-	return err
+func newService(repo *Repository, issuer string) *Service {
+	return &Service{
+		repo: repo,
+		provider: provider{issuer: issuer, client: &http.Client{
+			Timeout:       3 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}},
+	}
 }

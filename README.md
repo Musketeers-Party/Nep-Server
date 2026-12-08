@@ -1,73 +1,66 @@
 # Nép Server
 
-Gin serves `/v1`. In `internal/auth`, `internal/gems`, and `internal/telemetry`, each module wires a handler to its service and repository. The handler owns HTTP input/output, the service owns feature rules, and the repository owns that feature’s storage calls. `internal/database` initializes the shared Supabase client. SQL lives in `migrations/`, and shared rate limiting is in `pkg/core/limit.go`.
+Gin serves `/v1`. Auth middleware verifies Supabase sessions and enforces roles. The users, Gems, and telemetry modules own their HTTP handlers, feature rules, and storage calls. `internal/database` initializes the shared Supabase client. SQL lives in `migrations/`, and shared rate limiting is in `pkg/core/limit.go`.
 
 ## Run locally
 
 1. Set `.env` from `.env.example`. `SUPABASE_URL` is the project URL; `SUPABASE_KEY` is a **server-only Supabase secret key**, not the mobile publishable key. Keep the Gem tables in the private `nep` schema; leave only the service-role RPCs and views in exposed `public`. Configure anonymous Auth and an asymmetric signing key (ES256 or RS256) on the Supabase project.
-2. Put the Supabase PostgreSQL connection URI in `GOOSE_DBSTRING` or on its own line in local `db.pass`, then run `./migrate.sh`. The script checks that the URI targets the project in `SUPABASE_URL` and applies pending migrations with pinned Goose. The running API uses PostgREST and does not need the connection URI. For a local PostgreSQL test database without Supabase, create `anon`, `authenticated`, and `service_role` first and run Goose directly.
-3. Run `go run ./cmd/server` (or `docker compose up --build`). Confirm DB readiness with `curl -f http://localhost:8080/healthz`. Put the server behind HTTPS for mobile use. The per-process login limiter uses the direct peer IP; deployments behind a reverse proxy should enforce a per-client limit there.
+2. Put the Supabase PostgreSQL connection URI in `GOOSE_DBSTRING` or on its own line in local `db.pass`, then run `./migrate.sh`. The script checks that the URI targets the project in `SUPABASE_URL` and applies pending migrations with pinned Goose. The running API uses PostgREST and does not need the connection URI. For a local PostgreSQL test database without Supabase, use the roles and `auth.users` stub from [CI](.github/workflows/verify.yml) before running Goose directly.
+3. Run `go run ./cmd/server` (or `docker compose up --build`). Confirm DB readiness with `curl -f http://localhost:8080/healthz`. Put the server behind HTTPS for mobile use.
 
-Set `AUTH_SIGNING_SECRET` to a high-entropy secret of at least 32 ASCII characters to enable password registration and login. To provision a tester from the server, pass the password on stdin rather than the command line (Bash example):
+## Mobile authentication
 
-```bash
-read -rs -p 'New tester password: ' password
-printf '%s\n' "$password" | go run ./cmd/server create-user pilot-tester
-unset password
-```
+Apply migration `00009_supabase_auth.sql` with the backend update. Use the Supabase client in the app with the project URL and **publishable key**:
 
-Auth accepts `application/x-www-form-urlencoded`; existing JSON clients are also supported. Apply migration `00004` before deploying these endpoints.
+- Use `supabase.auth.signUp({ email, password })` and `signInWithPassword({ email, password })`, or `signInAnonymously()` for a guest session. If email confirmation is enabled, confirm the email before expecting an access token. Username is a display field, not a sign-in credential.
+- Let the SDK persist and refresh the session. Send `Authorization: Bearer <session.access_token>` to Gin for protected routes. The backend does not receive passwords or refresh tokens.
+- Use `supabase.auth.updateUser({ password: newPassword })` for password changes, `resetPasswordForEmail` for recovery, and `signOut()` to sign out. Configure the app's recovery/confirmation redirects in Supabase when using deep links.
 
-- `POST /v1/auth/register`: send a password of 6–12 characters and at least one of `username` or `email`. Identifiers are normalized to lowercase. Duplicates return `409 USERNAME_TAKEN` or `409 EMAIL_TAKEN`. Email is a sign-in identifier and is not verified.
-- `POST /v1/auth/login`: send one `identifier` (a username or email) and `password` to get a one-hour bearer token. The legacy `username` field and the explicit `email` field also work in place of `identifier`.
-- `PATCH /v1/auth/password`: with a Nép password-account bearer token, send `current_password` and `new_password` (6–12 characters) as form fields or JSON. A wrong current password returns `403 INVALID_CURRENT_PASSWORD`. Requires migration `00006_change_password.sql`. Existing access tokens expire on their normal schedule.
-
-```sh
-curl http://localhost:8080/v1/auth/login \
-  --data-urlencode 'identifier=pilot@example.org' \
-  --data-urlencode 'password=example123'
-```
+The old `/v1/auth/login`, `/v1/auth/register`, and `/v1/auth/password` routes and Nép-issued tokens are retired. Legacy database records are retained for rollback; they do not sign in through Supabase.
 
 ## JSON responses
 
-Every JSON API response has `code` and `messages` (a string), with `data` when there is a payload. Use the HTTP status and `code` for frontend decisions; `messages` is human-readable. Read login tokens from `data.access_token` and nearby results from `data` (an array).
+Every JSON API response has `code` and `messages` (a string), with `data` when there is a payload. Use the HTTP status and `code` for frontend decisions; `messages` is human-readable. Read nearby results from `data` (an array).
 
 ```json
-{"code":"SUCCESS","messages":"Login successful","data":{"access_token":"...","token_type":"Bearer","expires_in":3600}}
+{"code":"SUCCESS","messages":"Nearby Gems loaded","data":[]}
 ```
 
 ```json
-{"code":"UNAUTHORIZED","messages":"Invalid credentials or bearer token"}
+{"code":"UNAUTHORIZED","messages":"Invalid or expired bearer token"}
 ```
 
 ## Profiles and avatars
 
 Apply migration `00005_user_profiles.sql`. With a bearer token:
 
-- `PATCH /v1/users/me` takes `{"username":"new-name"}`. This changes the login username for Nép password accounts; for Supabase users it sets a display username.
+- `PATCH /v1/users/me` takes `{"username":"new-name"}`. This changes the display username; Supabase email sign-in is unchanged.
 - `POST /v1/users/me/avatar` takes a multipart file named `avatar` (JPEG or PNG up to 2 MiB and 2048 × 2048 pixels). The response includes the public `data.avatar_url`.
-- `GET /v1/users/me` returns the current profile with `id`, `anonymous`, `role`, any stored username or email, and `data.avatar_url` when an avatar has been uploaded. It accepts either a Nép login token or a Supabase token.
+- `GET /v1/users/me` returns the current profile with `id`, `anonymous`, any display username or Supabase account email, and `data.avatar_url` when an avatar has been uploaded.
 
 To enable uploads, create a public `avatars` bucket in Supabase Storage and set `AVATAR_S3_ENDPOINT`, `AVATAR_S3_REGION`, `AVATAR_S3_ACCESS_KEY_ID`, and `AVATAR_S3_SECRET_ACCESS_KEY` using the project’s S3 connection settings. Keep the S3 keys on the backend. Public access is for reading avatar images; the app uploads only through the authenticated API. Without the S3 settings, profiles still work and avatar uploads return `503`.
 
 ## API access control
 
-Apply `00007_account_roles.sql` before deploying. [The JSON policy](internal/rbac/policy.json) uses Gin route templates, such as `POST:/v1/gems/:id/unlock`. `guest` can use public routes, `user` inherits those permissions and can use the app, and `admin` can access any registered route. Object-level rules still apply. Update the policy when adding routes and rebuild the server.
+[The JSON policy](internal/rbac/policy.json) uses Gin route templates, such as `POST:/v1/gems/:id/unlock`. `guest` can use public routes, `user` inherits those permissions and can use the app, and `admin` can access any registered route. Object-level rules still apply. Update the policy when adding routes and rebuild the server.
 
-New password accounts default to `user`; verified Supabase sessions, including anonymous sessions, are also `user`. Only a database operator can promote a Nép password account:
+Supabase accounts, including anonymous sessions, default to `user`. A database operator can promote a registered Supabase account using its Auth user ID:
 
 ```sql
-UPDATE nep.accounts SET role = 'admin'
-WHERE id = 'REPLACE_WITH_ACCOUNT_UUID';
+INSERT INTO nep.account_roles (user_id, role)
+VALUES ('REPLACE_WITH_SUPABASE_USER_UUID', 'admin')
+ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
 ```
 
-Set `role = 'user'` to revoke admin access. The server reads the current role for password accounts on each protected request, so changes take effect without reissuing tokens. Missing or invalid credentials return `401`; a valid account without permission receives `403`.
+Delete the role override to revoke admin access. Gin checks the current role on each protected request, so changes take effect without reissuing tokens. Roles stay server-side. Unauthorized calls to admin-only routes, unknown routes, and unsupported methods all return an empty `404` with no authentication or method hints. Other protected routes still return `401` for missing or invalid credentials and `403` for insufficient access.
 
 ## Gem operations
 
 Use the `nep` schema from a separate operator session, never from the mobile app. Add reviewed public zones via `nep.zones`. Seed with `author_id` and `request_id` both null, coordinates inside the approved zone and explicit timestamps. `nep.reports` is the moderation queue; an authorized operator can hide a Gem by setting `nep.gems.hidden_at`. Avoid refreshing a seed by modifying user Gem rows.
 
-See [specs.md](specs.md) for routes and error codes. Coordinates are numeric `latitude`/`longitude`; a fix also includes `accuracy_m` and `captured_at` as an RFC 3339 date-time (for example, `2026-12-08T06:11:02Z`). Send the actual GPS capture time, no more than 30 seconds old. The nearby and unlock request bodies are the coordinate/fix objects themselves. The create request uses `{ "category": "story", "message": "...", "request_id": "<uuid>", "fix": { ... } }`. Retry with the same request ID, original position, category and message.
+See [specs.md](specs.md) for routes and error codes. Coordinates are numeric `latitude`/`longitude`; a fix also includes `accuracy_m` and `captured_at` as an RFC 3339 date-time (for example, `2026-12-08T06:11:02Z`). Send the actual GPS capture time, no more than 30 seconds old. The nearby and unlock request bodies are the coordinate/fix objects themselves. To create a Gem, send `{ "category": "story", "message": "...", "fix": { ... } }`; the server returns its generated `data.request_id`. For automatic retries after an unknown outcome, send your own `request_id` on the first attempt and reuse it with the same position, category, message, and expiry. Requests without an ID are treated as new posts.
+
+Optionally set `expires_at` to a future RFC 3339 date-time within 30 days of creation; it defaults to 24 hours. Ratings can adjust the expiry but cannot extend it past 30 days from creation. New Gems reference their Supabase Auth author; the author comes from the token and is not exposed in Gem responses.
 
 ## Telemetry
 
@@ -91,7 +84,7 @@ Send to `POST /v1/telemetry` with a bearer token and a current timestamp. `204 N
 
 ## Checks
 
-Open [Swagger UI](http://localhost:8080/docs/index.html) while the server is running, or fetch the spec at `/docs/doc.json`. To try a protected route, select **Authorize** and enter `Bearer <access_token>` using a token from password login or Supabase Auth.
+Open [Swagger UI](http://localhost:8080/docs/index.html) while the server is running, or fetch the spec at `/docs/doc.json`. To try a protected route, select **Authorize** and enter `Bearer <access_token>` using a Supabase Auth access token.
 
 Regenerate `docs/docs.go` after changing API annotations or models:
 

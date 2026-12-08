@@ -15,7 +15,7 @@ func TestPolicyUsesRouteAndMethod(t *testing.T) {
 	}{
 		{Guest, "GET", "/docs/*any", true},
 		{Guest, "GET", "/docs-extra/*any", false},
-		{Guest, "POST", "/v1/auth/login", true},
+		{Guest, "POST", "/v1/auth/login", false},
 		{Guest, "GET", "/v1/users/me", false},
 		{User, "GET", "/v1/policy", true},
 		{User, "POST", "/v1/gems/:id/unlock", true},

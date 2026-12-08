@@ -57,280 +57,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/auth/login": {
-            "post": {
-                "description": "Enter either a username or an email in the identifier field.",
-                "consumes": [
-                    "application/x-www-form-urlencoded"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Sign in with a username or email",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Username or email",
-                        "name": "identifier",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "password",
-                        "description": "Password",
-                        "name": "password",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/core.APIResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/auth.loginResult"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "413": {
-                        "description": "Request Entity Too Large",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "415": {
-                        "description": "Unsupported Media Type",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "Too Many Requests",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/v1/auth/password": {
-            "patch": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires a Nép password account and a new password of 6–12 characters.",
-                "consumes": [
-                    "application/x-www-form-urlencoded"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Change current user's password",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "password",
-                        "description": "Current password",
-                        "name": "current_password",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "maxLength": 12,
-                        "minLength": 6,
-                        "type": "string",
-                        "format": "password",
-                        "description": "New password",
-                        "name": "new_password",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "413": {
-                        "description": "Request Entity Too Large",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "415": {
-                        "description": "Unsupported Media Type",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "Too Many Requests",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/v1/auth/register": {
-            "post": {
-                "description": "Provide a username, an email, or both. Choose a password of 6–12 characters. Sign in after registering to obtain a bearer token.",
-                "consumes": [
-                    "application/x-www-form-urlencoded"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Register an account",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Username",
-                        "name": "username",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "format": "email",
-                        "description": "Email",
-                        "name": "email",
-                        "in": "formData"
-                    },
-                    {
-                        "maxLength": 12,
-                        "minLength": 6,
-                        "type": "string",
-                        "format": "password",
-                        "description": "Password",
-                        "name": "password",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/core.APIResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/auth.profile"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "413": {
-                        "description": "Request Entity Too Large",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "415": {
-                        "description": "Unsupported Media Type",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "Too Many Requests",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/core.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/v1/gems": {
             "post": {
                 "security": [
@@ -338,7 +64,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Retry with the same request ID, location, category, and message.",
+                "description": "Optional expires_at defaults to 24 hours after creation and must be in the future within 30 days. To retry safely, reuse the same request ID, location, category, message, and expiry.",
                 "consumes": [
                     "application/json"
                 ],
@@ -372,7 +98,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/gems.Pin"
+                                            "$ref": "#/definitions/gems.CreatedGem"
                                         }
                                     }
                                 }
@@ -940,7 +666,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates the login username for password accounts or the display username for Supabase users.",
+                "description": "Updates the display username. Supabase email sign-in is unchanged.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1107,43 +833,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "auth.loginResult": {
-            "type": "object",
-            "properties": {
-                "access_token": {
-                    "type": "string"
-                },
-                "expires_in": {
-                    "type": "integer"
-                },
-                "token_type": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.profile": {
-            "type": "object",
-            "required": [
-                "anonymous",
-                "id"
-            ],
-            "properties": {
-                "anonymous": {
-                    "type": "boolean"
-                },
-                "email": {
-                    "type": "string",
-                    "format": "email"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "username": {
-                    "type": "string"
-                }
-            }
-        },
         "core.APIResponse": {
             "type": "object",
             "required": [
@@ -1176,6 +865,40 @@ const docTemplate = `{
                     "type": "number",
                     "maximum": 180,
                     "minimum": -180
+                }
+            }
+        },
+        "gems.CreatedGem": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "distance_m": {
+                    "type": "number"
+                },
+                "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "hint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "seeded": {
+                    "type": "boolean"
                 }
             }
         },
@@ -1333,8 +1056,7 @@ const docTemplate = `{
             "required": [
                 "category",
                 "fix",
-                "message",
-                "request_id"
+                "message"
             ],
             "properties": {
                 "category": {
@@ -1346,6 +1068,10 @@ const docTemplate = `{
                         "other"
                     ]
                 },
+                "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
                 "fix": {
                     "$ref": "#/definitions/gems.Fix"
                 },
@@ -1353,6 +1079,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "request_id": {
+                    "description": "RequestID is optional. Send the same ID when retrying a post that must not be duplicated.",
                     "type": "string",
                     "format": "uuid"
                 }
@@ -1389,19 +1116,6 @@ const docTemplate = `{
                     ]
                 }
             }
-        },
-        "rbac.Role": {
-            "type": "string",
-            "enum": [
-                "guest",
-                "user",
-                "admin"
-            ],
-            "x-enum-varnames": [
-                "Guest",
-                "User",
-                "Admin"
-            ]
         },
         "telemetry.batchInput": {
             "type": "object",
@@ -1480,8 +1194,7 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "anonymous",
-                "id",
-                "role"
+                "id"
             ],
             "properties": {
                 "anonymous": {
@@ -1497,9 +1210,6 @@ const docTemplate = `{
                 "id": {
                     "type": "string",
                     "format": "uuid"
-                },
-                "role": {
-                    "$ref": "#/definitions/rbac.Role"
                 },
                 "username": {
                     "type": "string"
@@ -1522,6 +1232,7 @@ const docTemplate = `{
             "enum": [
                 "SUCCESS",
                 "INVALID_INPUT",
+                "INVALID_EXPIRY",
                 "UNAUTHORIZED",
                 "LOW_ACCURACY",
                 "STALE_FIX",
@@ -1538,13 +1249,12 @@ const docTemplate = `{
                 "METHOD_NOT_ALLOWED",
                 "FORBIDDEN",
                 "CONFLICT",
-                "USERNAME_TAKEN",
-                "EMAIL_TAKEN",
-                "INVALID_CURRENT_PASSWORD"
+                "USERNAME_TAKEN"
             ],
             "x-enum-varnames": [
                 "Success",
                 "InvalidInput",
+                "InvalidExpiry",
                 "Unauthorized",
                 "LowAccuracy",
                 "StaleFix",
@@ -1561,9 +1271,7 @@ const docTemplate = `{
                 "MethodNotAllowed",
                 "Forbidden",
                 "Conflict",
-                "UsernameTaken",
-                "EmailTaken",
-                "InvalidCurrentPassword"
+                "UsernameTaken"
             ]
         }
     },

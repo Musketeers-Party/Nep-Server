@@ -38,7 +38,7 @@ func (h *Handler) me(c *gin.Context) {
 
 // updateUsername modifies the current user's username.
 // @Summary Update current user
-// @Description Updates the login username for password accounts or the display username for Supabase users.
+// @Description Updates the display username. Supabase email sign-in is unchanged.
 // @Tags Users
 // @Accept json
 // @Produce json

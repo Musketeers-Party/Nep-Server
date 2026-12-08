@@ -23,10 +23,7 @@ import (
 )
 
 func endpointLoad(container *app.Container) (*gin.Engine, error) {
-	identity, err := auth.NewModule(container)
-	if err != nil {
-		return nil, err
-	}
+	identity := auth.NewModule(container)
 	policy, err := rbac.Load()
 	if err != nil {
 		return nil, err
@@ -54,22 +51,12 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 		c.Abort()
 	}))
 	engine.Use(identity.Authorize(policy))
-	engine.HandleMethodNotAllowed = true
 	engine.NoRoute(func(c *gin.Context) {
-		handler.RespondError(
-			c,
-			&core.Problem{Status: 404, Code: utils.NotFound, Message: "Route not found"},
-		)
-	})
-	engine.NoMethod(func(c *gin.Context) {
-		handler.RespondError(
-			c,
-			&core.Problem{Status: 405, Code: utils.MethodNotAllowed, Message: "Method not allowed"},
-		)
+		c.AbortWithStatus(http.StatusNotFound)
 	})
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
-	module.New(identity, users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container)).
+	module.New(users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container)).
 		RegisterAt(engine.Group("/v1"))
 	return engine, nil
 }

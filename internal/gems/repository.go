@@ -3,7 +3,9 @@ package gems
 import (
 	"context"
 	"errors"
+	"time"
 
+	"nep-server/internal/auth"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
@@ -29,15 +31,18 @@ func (r *Repository) Unlock(ctx context.Context, user, id string, fix Fix) (Unlo
 
 func (r *Repository) CreateGem(
 	ctx context.Context,
-	user, requestID, category, message string,
+	author auth.Identity,
+	requestID, category, message string,
 	fix Fix,
+	expiresAt *time.Time,
 ) (Pin, error) {
 	return rpc[Pin](ctx, r, "nep_post", map[string]any{
-		"p_user":     user,
-		"p_request":  requestID,
-		"p_category": category,
-		"p_message":  message,
-		"p_fix":      fix,
+		"p_user":       author.ID,
+		"p_request":    requestID,
+		"p_category":   category,
+		"p_message":    message,
+		"p_fix":        fix,
+		"p_expires_at": expiresAt,
 	})
 }
 
@@ -74,6 +79,16 @@ func rpc[T any](ctx context.Context, r *Repository, name string, args map[string
 }
 
 var gemProblems = map[utils.Code]*core.Problem{
+	utils.InvalidExpiry: {
+		Status:  400,
+		Code:    utils.InvalidExpiry,
+		Message: "Expiry must be in the future and no more than 30 days after creation",
+	},
+	utils.Unauthorized: {
+		Status:  401,
+		Code:    utils.Unauthorized,
+		Message: "Gem author account does not exist",
+	},
 	utils.InvalidInput: {
 		Status:  400,
 		Code:    utils.InvalidInput,

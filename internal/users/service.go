@@ -49,11 +49,7 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 	if err != nil {
 		return Profile{}, err
 	}
-	namespace := "supabase"
-	if who.Local {
-		namespace = "accounts"
-	}
-	prefix := namespace + "/" + who.ID + "/"
+	prefix := "supabase/" + who.ID + "/"
 	key := prefix + uuid.NewString() + "." + format
 	if err := s.avatars.put(ctx, key, "image/"+format, data); err != nil {
 		s.Logger.Warn("avatar upload failed")
@@ -76,7 +72,7 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 }
 
 func (s *Service) profile(row profileRecord, who auth.Identity) Profile {
-	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous, Role: who.Role}
+	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous}
 	if row.AvatarKey != "" {
 		result.AvatarURL = s.avatarURL + row.AvatarKey
 	}

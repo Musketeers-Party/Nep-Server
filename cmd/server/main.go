@@ -1,20 +1,16 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"nep-server/internal/app"
-	"nep-server/internal/auth"
 	"nep-server/internal/config"
 	"nep-server/internal/database"
 )
@@ -31,13 +27,13 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, logger, os.Args[1:]); err != nil {
+	if err := run(ctx, logger); err != nil {
 		logger.Error("server stopped with an error", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, logger *slog.Logger, args []string) error {
+func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -47,21 +43,6 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 		return errors.New("could not initialize the Supabase client")
 	}
 	container := &app.Container{Config: cfg, Logger: logger, DB: db}
-	if len(args) != 0 {
-		if len(args) != 2 || args[0] != "create-user" {
-			return errors.New("usage: server [create-user USERNAME (password on stdin)]")
-		}
-		password, err := bufio.NewReader(io.LimitReader(os.Stdin, 75)).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return err
-		}
-		password = strings.TrimSuffix(strings.TrimSuffix(password, "\n"), "\r")
-		identity, err := auth.NewModule(container)
-		if err != nil {
-			return err
-		}
-		return identity.CreateAccount(ctx, args[1], []byte(password))
-	}
 	handler, err := endpointLoad(container)
 	if err != nil {
 		return err

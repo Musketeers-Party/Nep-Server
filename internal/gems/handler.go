@@ -62,18 +62,18 @@ func (h *Handler) unlock() gin.HandlerFunc { return action(h, "Gem unlocked", h.
 
 // create places a Gem in an approved public zone.
 // @Summary Create a Gem
-// @Description Retry with the same request ID, location, category, and message.
+// @Description Optional expires_at defaults to 24 hours after creation and must be in the future within 30 days. To retry safely, reuse the same request ID, location, category, message, and expiry.
 // @Tags Gems
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param gem body postInput true "Gem and current location fix"
-// @Success 201 {object} core.APIResponse{data=Pin}
+// @Success 201 {object} core.APIResponse{data=CreatedGem}
 // @Failure 400,401,403,409,413,429 {object} core.APIResponse
 // @Router /v1/gems [post]
 func (h *Handler) create() gin.HandlerFunc {
-	return body(h, 201, "Gem created", func(c *gin.Context, input postInput) (Pin, error) {
-		return h.service.create(c.Request.Context(), auth.Subject(c), input)
+	return body(h, 201, "Gem created", func(c *gin.Context, input postInput) (CreatedGem, error) {
+		return h.service.create(c.Request.Context(), auth.CurrentIdentity(c), input)
 	})
 }
 

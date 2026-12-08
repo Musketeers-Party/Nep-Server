@@ -14,34 +14,34 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"nep-server/internal/app"
 	"nep-server/internal/config"
 	"nep-server/internal/database"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
 func TestUpdateProfileAndAvatar(t *testing.T) {
 	const id = "0ac246ac-28e8-44b0-b666-8fde39499a27"
-	const prefix = "accounts/" + id + "/"
+	const prefix = "supabase/" + id + "/"
+	jwks, sign := testSupabaseAuth(t)
 	var key atomic.Pointer[string]
 	supabase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/rest/v1/nep_accounts" && r.URL.Query().Get("id") == "eq."+id &&
-			r.URL.Query().Get("select") == "role" {
-			fmt.Fprint(w, `[{"role":"user"}]`)
+		if r.URL.Path == "/auth/v1/.well-known/jwks.json" {
+			jwks(w, r)
+			return
+		}
+		if r.URL.Path == "/rest/v1/rpc/nep_account_role" {
+			fmt.Fprint(w, `"user"`)
 			return
 		}
 		var body struct {
 			ID       string `json:"p_id"`
-			Local    bool   `json:"p_local"`
 			Username string `json:"p_username"`
 			Key      string `json:"p_key"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != id || !body.Local {
-			t.Error("profile operation did not use verified local identity")
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != id {
+			t.Error("profile operation did not use verified Supabase identity")
 			w.WriteHeader(400)
 			return
 		}
@@ -101,22 +101,16 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret := strings.Repeat("s", 32)
 	engine, err := endpointLoad(&app.Container{
 		DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Config: config.Config{SupabaseURL: supabase.URL, AuthSecret: secret, AvatarS3: config.AvatarS3{
+		Config: config.Config{SupabaseURL: supabase.URL, AvatarS3: config.AvatarS3{
 			Endpoint: storage.URL + "/storage/v1/s3", Region: "us-east-1", AccessKeyID: "fake-access", SecretAccessKey: "fake-secret",
 		}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
-		Issuer: "nep-server", Audience: jwt.ClaimStrings{"nep-api"}, Subject: id, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-	}).SignedString([]byte(secret))
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := sign(supabase.URL, id)
 	request := func(method, path, contentType string, body io.Reader, want int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, path, body)
