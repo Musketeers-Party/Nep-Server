@@ -1,0 +1,70 @@
+package gems
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Coordinates struct {
+	Latitude  *float64 `json:"latitude" binding:"required" minimum:"-90" maximum:"90"`
+	Longitude *float64 `json:"longitude" binding:"required" minimum:"-180" maximum:"180"`
+}
+
+type Fix struct {
+	Coordinates
+	AccuracyM  *float64  `json:"accuracy_m" binding:"required" minimum:"0" maximum:"15"`
+	CapturedAt time.Time `json:"captured_at" binding:"required"`
+}
+
+type Pin struct {
+	ID        string    `json:"id"`
+	Latitude  float64   `json:"latitude"`
+	Longitude float64   `json:"longitude"`
+	Category  string    `json:"category"`
+	Hint      string    `json:"hint"`
+	DistanceM float64   `json:"distance_m"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Seeded    bool      `json:"seeded"`
+}
+
+type Unlocked struct {
+	Pin
+	Message string  `json:"message"`
+	Rating  *string `json:"rating,omitempty"`
+}
+
+type Rating struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Recorded  bool      `json:"recorded"`
+}
+
+type ReportResult struct {
+	Recorded bool `json:"recorded"`
+}
+
+type postInput struct {
+	Fix       Fix       `json:"fix" binding:"required"`
+	Message   string    `json:"message" binding:"required" maxlength:"280"`
+	Category  string    `json:"category" binding:"required" enums:"scenery,food,story,other"`
+	RequestID uuid.UUID `json:"request_id" binding:"required" format:"uuid"`
+}
+
+type ratingInput struct {
+	Choice string `json:"choice" binding:"required" enums:"good,trap"`
+}
+
+type reportInput struct {
+	Reason string `json:"reason" binding:"required" enums:"unsafe,spam,abuse,other"`
+}
+
+type policy struct {
+	UnlockRadiusM    int      `json:"unlock_radius_m"`
+	MaxAccuracyM     int      `json:"max_accuracy_m"`
+	MaxFixAgeSeconds int      `json:"max_fix_age_seconds"`
+	BaseTTLSeconds   int      `json:"base_ttl_seconds"`
+	GoodDeltaSeconds int      `json:"good_delta_seconds"`
+	TrapDeltaSeconds int      `json:"trap_delta_seconds"`
+	ExpiryCapSeconds int      `json:"expiry_cap_seconds"`
+	Categories       []string `json:"categories"`
+}
