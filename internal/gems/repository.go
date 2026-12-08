@@ -65,8 +65,7 @@ func rpc[T any](ctx context.Context, r *Repository, name string, args map[string
 		r.client,
 		postgrest.RPC[T](name).Arguments(args).Value(),
 	)
-	var failure *postgrest.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*postgrest.Error](err); ok {
 		if problem, ok := gemProblems[utils.Code(failure.Message)]; ok && failure.Code == "P0001" {
 			return value, problem
 		}

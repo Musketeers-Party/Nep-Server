@@ -9,9 +9,9 @@ type account struct {
 
 type loginInput struct {
 	Identifier string `json:"identifier" form:"identifier"`
-	Username   string `json:"username" form:"username"`
-	Email      string `json:"email" form:"email"`
-	Password   string `json:"password" form:"password"`
+	Username   string `json:"username"   form:"username"`
+	Email      string `json:"email"      form:"email"`
+	Password   string `json:"password"   form:"password"`
 }
 
 type loginResult struct {
@@ -22,15 +22,15 @@ type loginResult struct {
 
 type registrationInput struct {
 	Username string `json:"username" form:"username"`
-	Email    string `json:"email" form:"email"`
+	Email    string `json:"email"    form:"email"`
 	Password string `json:"password" form:"password"`
 }
 
 type profile struct {
-	ID        string `json:"id" format:"uuid" binding:"required"`
+	ID        string `json:"id"                 format:"uuid"  binding:"required"`
 	Username  string `json:"username,omitempty"`
-	Email     string `json:"email,omitempty" format:"email"`
-	Anonymous bool   `json:"anonymous" binding:"required"`
+	Email     string `json:"email,omitempty"    format:"email"`
+	Anonymous bool   `json:"anonymous"                         binding:"required"`
 }
 
 type tokenClaims struct {

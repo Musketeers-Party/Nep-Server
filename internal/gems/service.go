@@ -54,7 +54,11 @@ func (s *Service) rate(ctx context.Context, user, id string, input ratingInput) 
 	return s.repo.Rate(ctx, user, id, input.Choice)
 }
 
-func (s *Service) report(ctx context.Context, user, id string, input reportInput) (ReportResult, error) {
+func (s *Service) report(
+	ctx context.Context,
+	user, id string,
+	input reportInput,
+) (ReportResult, error) {
 	switch input.Reason {
 	case "unsafe", "spam", "abuse", "other":
 	default:

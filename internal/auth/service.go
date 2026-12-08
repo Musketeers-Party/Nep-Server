@@ -10,24 +10,45 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"nep-server/internal/utils"
+	"nep-server/pkg/core"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"nep-server/internal/utils"
-	"nep-server/pkg/core"
 )
 
-const localIssuer = "nep-server"
-const localAudience = "nep-api"
-const minPasswordCharacters = 6
-const maxPasswordCharacters = 12
-const maxBcryptPasswordBytes = 72
+const (
+	localIssuer            = "nep-server"
+	localAudience          = "nep-api"
+	minPasswordCharacters  = 6
+	maxPasswordCharacters  = 12
+	maxBcryptPasswordBytes = 72
+)
 
-var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
-var unauthorized = &core.Problem{Status: 401, Code: utils.Unauthorized, Message: "Invalid credentials or bearer token"}
-var invalidCredentials = &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Provide one valid username or email and a password"}
-var loginUnavailable = &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Password login is unavailable"}
-var registrationUnavailable = &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Password registration is unavailable"}
+var (
+	usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
+	unauthorized    = &core.Problem{
+		Status:  401,
+		Code:    utils.Unauthorized,
+		Message: "Invalid credentials or bearer token",
+	}
+	invalidCredentials = &core.Problem{
+		Status:  400,
+		Code:    utils.InvalidInput,
+		Message: "Provide one valid username or email and a password",
+	}
+	loginUnavailable = &core.Problem{
+		Status:  503,
+		Code:    utils.ServiceUnavailable,
+		Message: "Password login is unavailable",
+	}
+	registrationUnavailable = &core.Problem{
+		Status:  503,
+		Code:    utils.ServiceUnavailable,
+		Message: "Password registration is unavailable",
+	}
+)
 
 type Service struct {
 	repo     *Repository
@@ -45,10 +66,15 @@ func newService(repo *Repository, secret, issuer string) (*Service, error) {
 	}
 	if secret != "" {
 		if len(secret) < 32 {
-			return nil, errors.New("AUTH_SIGNING_SECRET is too short; use a high-entropy secret of at least 32 ASCII characters")
+			return nil, errors.New(
+				"AUTH_SIGNING_SECRET is too short; use a high-entropy secret of at least 32 ASCII characters",
+			)
 		}
 		var err error
-		a.dummy, err = bcrypt.GenerateFromPassword([]byte("unused dummy password"), bcrypt.DefaultCost)
+		a.dummy, err = bcrypt.GenerateFromPassword(
+			[]byte("unused dummy password"),
+			bcrypt.DefaultCost,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +139,11 @@ func validEmail(value string) bool {
 	return err == nil && address.Address == value && address.Name == ""
 }
 
-func (a *Service) createAccount(ctx context.Context, username, email string, password []byte) (profile, error) {
+func (a *Service) createAccount(
+	ctx context.Context,
+	username, email string,
+	password []byte,
+) (profile, error) {
 	username, email = normalize(username), normalize(email)
 	passwordLength := utf8.RuneCount(password)
 	var message string
@@ -148,19 +178,28 @@ func (a *Service) me(ctx context.Context, caller identity) (profile, error) {
 		return profile{}, err
 	}
 	if !found {
-		return profile{}, &core.Problem{Status: 404, Code: utils.NotFound, Message: "Account not found"}
+		return profile{}, &core.Problem{
+			Status:  404,
+			Code:    utils.NotFound,
+			Message: "Account not found",
+		}
 	}
 	return result, nil
 }
 
 func (a *Service) verify(ctx context.Context, raw string) (identity, error) {
 	claims := new(tokenClaims)
-	parser := jwt.NewParser(jwt.WithValidMethods([]string{"HS256", "ES256", "RS256"}), jwt.WithExpirationRequired())
+	parser := jwt.NewParser(
+		jwt.WithValidMethods([]string{"HS256", "ES256", "RS256"}),
+		jwt.WithExpirationRequired(),
+	)
 	token, err := parser.ParseWithClaims(raw, claims, func(token *jwt.Token) (any, error) {
-		if token.Method == jwt.SigningMethodHS256 && len(a.secret) != 0 && claims.Issuer == localIssuer {
+		if token.Method == jwt.SigningMethodHS256 && len(a.secret) != 0 &&
+			claims.Issuer == localIssuer {
 			return a.secret, nil
 		}
-		if token.Method != jwt.SigningMethodHS256 && a.provider.issuer != "" && claims.Issuer == a.provider.issuer {
+		if token.Method != jwt.SigningMethodHS256 && a.provider.issuer != "" &&
+			claims.Issuer == a.provider.issuer {
 			return a.provider.key(ctx, token)
 		}
 		return nil, errors.New("unknown token issuer or signing algorithm")

@@ -68,7 +68,12 @@ func (h *Handler) register(c *gin.Context) {
 	if !h.decodeCredentials(c, &input) {
 		return
 	}
-	result, err := h.service.createAccount(c.Request.Context(), input.Username, input.Email, []byte(input.Password))
+	result, err := h.service.createAccount(
+		c.Request.Context(),
+		input.Username,
+		input.Email,
+		[]byte(input.Password),
+	)
 	if err != nil {
 		h.RespondError(c, err)
 		return
@@ -125,23 +130,50 @@ func (h *Handler) decodeCredentials(c *gin.Context, input any) bool {
 	case err == nil && mediaType == "application/x-www-form-urlencoded":
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		if err := c.ShouldBindWith(input, binding.FormPost); err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				h.RespondError(c, &core.Problem{Status: 413, Code: utils.InvalidInput, Message: "Request body too large"})
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				h.RespondError(
+					c,
+					&core.Problem{
+						Status:  413,
+						Code:    utils.InvalidInput,
+						Message: "Request body too large",
+					},
+				)
 			} else {
-				h.RespondError(c, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Invalid form request"})
+				h.RespondError(
+					c,
+					&core.Problem{
+						Status:  400,
+						Code:    utils.InvalidInput,
+						Message: "Invalid form request",
+					},
+				)
 			}
 			return false
 		}
 		for _, values := range c.Request.PostForm {
 			if len(values) > 1 {
-				h.RespondError(c, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Form fields must not be repeated"})
+				h.RespondError(
+					c,
+					&core.Problem{
+						Status:  400,
+						Code:    utils.InvalidInput,
+						Message: "Form fields must not be repeated",
+					},
+				)
 				return false
 			}
 		}
 		return true
 	default:
-		h.RespondError(c, &core.Problem{Status: 415, Code: utils.InvalidInput, Message: "Use URL-encoded form data or JSON"})
+		h.RespondError(
+			c,
+			&core.Problem{
+				Status:  415,
+				Code:    utils.InvalidInput,
+				Message: "Use URL-encoded form data or JSON",
+			},
+		)
 		return false
 	}
 }

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
@@ -90,22 +91,45 @@ func (p *provider) fetch(ctx context.Context) (map[string]jwk, error) {
 }
 
 func (j jwk) publicKey(alg string) (any, error) {
-	if (j.Alg != "" && j.Alg != alg) || (j.Use != "" && j.Use != "sig") {
+	if (j.Alg != "" && j.Alg != alg) ||
+		(j.Use != "" && j.Use != "sig") {
 		return nil, errors.New("invalid key use")
 	}
+
 	switch {
 	case alg == "ES256" && j.Type == "EC" && j.Crv == "P-256":
-		x, y := integer(j.X), integer(j.Y)
-		curve := elliptic.P256()
-		if curve.IsOnCurve(x, y) {
-			return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
+		x, errX := base64.RawURLEncoding.DecodeString(j.X)
+		y, errY := base64.RawURLEncoding.DecodeString(j.Y)
+
+		if errX != nil || errY != nil || len(x) != 32 || len(y) != 32 {
+			return nil, errors.New("invalid EC coordinates")
 		}
+
+		raw := append([]byte{0x04}, x...)
+		raw = append(raw, y...)
+
+		if _, err := ecdh.P256().NewPublicKey(raw); err != nil {
+			return nil, err
+		}
+
+		return &ecdsa.PublicKey{
+			Curve: elliptic.P256(),
+			X:     new(big.Int).SetBytes(x),
+			Y:     new(big.Int).SetBytes(y),
+		}, nil
+
 	case alg == "RS256" && j.Type == "RSA":
 		n, e := integer(j.N), integer(j.E)
-		if n.BitLen() >= 2048 && e.BitLen() <= 31 && e.Uint64() >= 3 && e.Bit(0) == 1 {
-			return &rsa.PublicKey{N: n, E: int(e.Uint64())}, nil
+
+		if n.BitLen() >= 2048 && e.BitLen() <= 31 &&
+			e.Uint64() >= 3 && e.Bit(0) == 1 {
+			return &rsa.PublicKey{
+				N: n,
+				E: int(e.Uint64()),
+			}, nil
 		}
 	}
+
 	return nil, errors.New("invalid signing key")
 }
 

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+
 	"nep-server/internal/app"
 	"nep-server/pkg/core"
 
@@ -13,7 +14,11 @@ type Module struct {
 }
 
 func NewModule(c *app.Container) (*Module, error) {
-	service, err := newService(&Repository{client: c.DB}, c.Config.AuthSecret, c.Config.SupabaseURL+"/auth/v1")
+	service, err := newService(
+		&Repository{client: c.DB},
+		c.Config.AuthSecret,
+		c.Config.SupabaseURL+"/auth/v1",
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -20,7 +20,13 @@ func NewModule(c *app.Container, identity *auth.Module) *Module {
 		BaseHandler: core.NewBaseHandler(logger),
 		service: &Service{
 			BaseService: core.NewBaseService(logger),
-			repo:        newRepository(cfg.InfluxURL, cfg.InfluxOrg, cfg.InfluxBucket, cfg.InfluxToken, cfg.Environment),
+			repo: newRepository(
+				cfg.InfluxURL,
+				cfg.InfluxOrg,
+				cfg.InfluxBucket,
+				cfg.InfluxToken,
+				cfg.Environment,
+			),
 		},
 	}, auth: identity}
 }

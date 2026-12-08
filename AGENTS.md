@@ -8,6 +8,6 @@
 ## HTTP wiring
 
 - The server uses `RegisterAt` with `/v1`; feature `module.go` files register relative paths. The legacy `Registry.Register` still defaults to `/api`.
-- JSON endpoints use `BaseHandler.JSON` and `RespondError` for `{code,messages,data?}`. Reuse codes from `internal/utils/code.go`, omit `data` when absent, and use `200` for a body-bearing acknowledgement instead of `204`. Return immediately if `DecodeJSON` returns `false`.
+- JSON endpoints use `BaseHandler.JSON` and `RespondError` for `{code,messages,data?}`. Reuse codes from `internal/utils/code.go` and omit `data` when absent. Telemetry success is `204` with no body. Return immediately if `DecodeJSON` returns `false`.
 - Use `core.Limit` for per-key, per-process request limits; modules choose the key and quota.
 - After updating API annotations or models, regenerate `docs/docs.go` with `go tool swag init -g cmd/server/main.go --parseInternal --outputTypes go`. The server exposes the generated Swagger spec at `/docs/doc.json`.

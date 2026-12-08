@@ -37,9 +37,14 @@ func (h *Handler) policy(c *gin.Context) {
 // @Failure 400,401,413,429 {object} core.APIResponse
 // @Router /v1/gems/nearby [post]
 func (h *Handler) nearby() gin.HandlerFunc {
-	return body(h, 200, "Nearby Gems loaded", func(c *gin.Context, center Coordinates) ([]Pin, error) {
-		return h.service.nearby(c.Request.Context(), center)
-	})
+	return body(
+		h,
+		200,
+		"Nearby Gems loaded",
+		func(c *gin.Context, center Coordinates) ([]Pin, error) {
+			return h.service.nearby(c.Request.Context(), center)
+		},
+	)
 }
 
 // unlock reveals a Gem's message after validating a fresh position.
