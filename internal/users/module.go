@@ -31,6 +31,9 @@ func NewModule(c *app.Container) *Module {
 
 func (m *Module) Register(api *gin.RouterGroup) {
 	h := m.handler
+	api.GET("/users/username-availability", core.Limit(h.BaseHandler, 30, func(c *gin.Context) string {
+		return c.ClientIP()
+	}), h.usernameAvailability)
 	profile := api.Group("/users/me")
 	profile.GET("", core.Limit(h.BaseHandler, 60, auth.Subject), h.me)
 	profile.PATCH("", core.Limit(h.BaseHandler, 15, auth.Subject), h.updateUsername)

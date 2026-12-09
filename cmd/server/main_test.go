@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"nep-server/internal/app"
 	"nep-server/internal/config"
@@ -114,7 +113,6 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine.GET("/v1/admin-test", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	send := func(method, path, body, token, contentType string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -169,14 +167,17 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	request("PATCH", "/v1/auth/password", `{}`, "", 404)
 	token := sign(supabase.URL, subject)
 	request("GET", "/v1/users/me", "", sign(supabase.URL, uuid.NewString()), 401)
-	request("GET", "/v1/admin-test", "", "", 404)
-	request("GET", "/v1/admin-test", "", "invalid-token", 404)
-	request("GET", "/v1/admin-test", "", token, 404)
-	request("POST", "/v1/admin-test", "", "", 404)
+	request("GET", "/admin", "", "", 404)
+	request("GET", "/admin", "", "invalid-token", 404)
+	request("GET", "/admin", "", token, 404)
+	request("POST", "/admin", "", "", 404)
 	role.Store("admin")
-	request("GET", "/v1/admin-test", "", token, http.StatusNoContent)
+	admin := request("GET", "/admin", "", token, 200)
+	if !strings.Contains(admin.Body.String(), `"messages":"this is admin page"`) {
+		t.Fatalf("unexpected admin response: %s", admin.Body)
+	}
 	role.Store("user")
-	request("GET", "/v1/admin-test", "", token, 404)
+	request("GET", "/admin", "", token, 404)
 	me := request("GET", "/v1/users/me", "", token, 200)
 	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false}`) ||
 		strings.Contains(me.Body.String(), `"role"`) {

@@ -17,6 +17,23 @@ type Handler struct {
 	service *Service
 }
 
+// @Summary Check username availability
+// @Tags Users
+// @Produce json
+// @Param username query string true "Username to check"
+// @Success 200 {object} core.APIResponse{data=bool}
+// @Failure 400,429,500 {object} core.APIResponse
+// @Router /v1/users/username-availability [get]
+func (h *Handler) usernameAvailability(c *gin.Context) {
+	available, err := h.service.usernameAvailable(c.Request.Context(), c.Query("username"))
+	if err != nil {
+		h.RespondError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	h.JSON(c, http.StatusOK, utils.Success, "Username availability checked", available)
+}
+
 // me returns the signed-in user's profile.
 // @Summary Get current user
 // @Description Returns the profile and the public Supabase Storage avatar URL when an avatar has been uploaded.

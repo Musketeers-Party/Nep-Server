@@ -8,7 +8,8 @@
     "guest": [
       "GET:/healthz",
       "GET:/docs/*",
-      "GET:/v1/policy"
+      "GET:/v1/policy",
+      "GET:/v1/users/username-availability"
     ],
     "user": [
       "GET:/v1/users/me",

@@ -45,8 +45,9 @@ func TestSwaggerDocumentsRegisteredRoutes(t *testing.T) {
 			t.Errorf("missing Swagger operation for %s %s", route.Method, path)
 			continue
 		}
-		protected := strings.HasPrefix(path, "/v1/gems") || strings.HasPrefix(path, "/v1/users/") ||
-			path == "/v1/telemetry"
+		protected := strings.HasPrefix(path, "/v1/gems") ||
+			path == "/v1/users/me" || strings.HasPrefix(path, "/v1/users/me/") ||
+			path == "/v1/telemetry" || path == "/admin"
 		bearer := false
 		for _, requirement := range operation.Security {
 			if _, ok := requirement["BearerAuth"]; ok {

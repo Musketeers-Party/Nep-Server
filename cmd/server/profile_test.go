@@ -40,7 +40,15 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 			Username string `json:"p_username"`
 			Key      string `json:"p_key"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != id {
+		decodeErr := json.NewDecoder(r.Body).Decode(&body)
+		if r.URL.Path == "/rest/v1/rpc/nep_username_available" {
+			if decodeErr != nil || body.Username != "new-name" || body.ID != "" {
+				t.Errorf("unexpected username availability arguments: %+v", body)
+			}
+			fmt.Fprint(w, "false")
+			return
+		}
+		if decodeErr != nil || body.ID != id {
 			t.Error("profile operation did not use verified Supabase identity")
 			w.WriteHeader(400)
 			return
@@ -110,6 +118,13 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	availability := httptest.NewRecorder()
+	engine.ServeHTTP(availability, httptest.NewRequest(http.MethodGet,
+		"/v1/users/username-availability?username=%20New-Name%20", nil))
+	if availability.Code != http.StatusOK || !strings.Contains(availability.Body.String(), `"data":false`) {
+		t.Fatalf("unexpected anonymous username availability: %d %s", availability.Code, availability.Body)
+	}
+
 	token := sign(supabase.URL, id)
 	request := func(method, path, contentType string, body io.Reader, want int) string {
 		t.Helper()

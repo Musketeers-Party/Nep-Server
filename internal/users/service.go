@@ -41,6 +41,15 @@ func (s *Service) updateUsername(ctx context.Context, who auth.Identity, usernam
 	return s.profile(record, who), err
 }
 
+func (s *Service) usernameAvailable(ctx context.Context, username string) (bool, error) {
+	username, ok := utils.NormalizeUsername(username)
+	if !ok {
+		return false, &core.Problem{Status: 400, Code: utils.InvalidInput,
+			Message: "Username must be 3–32 letters, numbers, or ._- (start alphanumeric)"}
+	}
+	return s.repo.usernameAvailable(ctx, username)
+}
+
 func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byte) (Profile, error) {
 	if s.avatars == nil {
 		return Profile{}, &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Avatar storage is unavailable"}

@@ -27,6 +27,10 @@ func (r *Repository) updateUsername(ctx context.Context, who auth.Identity, user
 	})
 }
 
+func (r *Repository) usernameAvailable(ctx context.Context, username string) (bool, error) {
+	return profileRPC[bool](ctx, r, "nep_username_available", map[string]any{"p_username": username})
+}
+
 func (r *Repository) setAvatar(ctx context.Context, who auth.Identity, key string) (avatarUpdate, error) {
 	return profileRPC[avatarUpdate](ctx, r, "nep_set_avatar", map[string]any{
 		"p_id": who.ID, "p_key": key,
@@ -36,11 +40,12 @@ func (r *Repository) setAvatar(ctx context.Context, who auth.Identity, key strin
 func profileRPC[T any](ctx context.Context, r *Repository, name string, args map[string]any) (T, error) {
 	value, _, err := postgrest.CollectRaw(ctx, r.client, postgrest.RPC[T](name).Arguments(args).Value())
 	var failure *postgrest.Error
-	if errors.As(err, &failure) && failure.Code == "P0001" {
-		switch utils.Code(failure.Message) {
-		case utils.NotFound:
+	if errors.As(err, &failure) {
+		switch {
+		case failure.Code == "P0001" && failure.Message == string(utils.NotFound):
 			return value, &core.Problem{Status: 404, Code: utils.NotFound, Message: "Account not found"}
-		case utils.UsernameTaken:
+		case failure.Code == "P0001" && failure.Message == string(utils.UsernameTaken),
+			failure.Code == "23505" && name == "nep_update_username":
 			return value, &core.Problem{Status: 409, Code: utils.UsernameTaken, Message: "Username is already taken"}
 		}
 	}

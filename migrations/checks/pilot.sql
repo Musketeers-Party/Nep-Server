@@ -26,9 +26,22 @@ BEGIN
     ASSERT to_regprocedure('public.nep_post(uuid,uuid,text,text,jsonb,boolean,timestamp with time zone)') IS NULL;
     ASSERT NOT has_function_privilege('authenticated', 'public.nep_account_role(uuid)', 'EXECUTE');
     ASSERT public.nep_account_role(author) IS NULL;
-    INSERT INTO auth.users (id, email) VALUES (author, test_username || '@example.org'), (visitor, NULL);
+    ASSERT NOT has_function_privilege('authenticated', 'nep.provision_auth_user()', 'EXECUTE');
+    BEGIN
+        INSERT INTO auth.users (id, raw_user_meta_data) VALUES (visitor, '{"username":"  "}');
+        RAISE EXCEPTION 'Expected signup with a blank username to fail';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        ASSERT NOT EXISTS (SELECT FROM auth.users WHERE id = visitor);
+    END;
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+        (author, test_username || '@example.org', '{"role":"admin","username":" New_User "}'),
+        (visitor, NULL, NULL);
+    ASSERT (SELECT count(*) FROM nep.user_profiles WHERE account_id IN (author, visitor)) = 2;
+    ASSERT (SELECT username FROM nep.user_profiles WHERE account_id = author) = 'new_user';
+    ASSERT (SELECT username FROM nep.user_profiles WHERE account_id = visitor) IS NULL;
+    ASSERT (SELECT count(*) FROM nep.account_roles WHERE user_id IN (author, visitor) AND role = 'user') = 2;
     ASSERT public.nep_account_role(author) = 'user' AND public.nep_account_role(visitor) = 'user';
-    INSERT INTO nep.account_roles (user_id, role) VALUES (author, 'admin');
+    UPDATE nep.account_roles SET role = 'admin' WHERE user_id = author;
     ASSERT public.nep_account_role(author) = 'admin';
     ASSERT public.nep_update_username(author, 'display-name')->>'username' = 'display-name';
     ASSERT public.nep_user_profile(author)->>'email' = test_username || '@example.org';

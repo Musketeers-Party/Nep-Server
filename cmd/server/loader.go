@@ -56,9 +56,23 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	})
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
+	engine.GET("/admin", adminPage(handler))
 	module.New(users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container)).
 		RegisterAt(engine.Group("/v1"))
 	return engine, nil
+}
+
+// @Summary Test admin access
+// @Tags Admin
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} core.APIResponse
+// @Failure 404
+// @Router /admin [get]
+func adminPage(handler core.BaseHandler) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		handler.JSON(c, http.StatusOK, utils.Success, "this is admin page", nil)
+	}
 }
 
 // readiness checks the database connection.
