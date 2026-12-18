@@ -53,7 +53,7 @@ func TestSwaggerDocumentsRegisteredRoutes(t *testing.T) {
 		}
 		protected := strings.HasPrefix(path, "/v1/gems") ||
 			path == "/v1/users/me" || strings.HasPrefix(path, "/v1/users/me/") ||
-			path == "/v1/telemetry"
+			path == "/v1/telemetry" || path == "/v1/pass" || path == "/v1/pass/checkout"
 		bearer := false
 		for _, requirement := range operation.Security {
 			if _, ok := requirement["BearerAuth"]; ok {

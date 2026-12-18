@@ -26,6 +26,7 @@ type Policy struct {
 	Roles    []Role            `json:"roles"`
 	Inherits map[Role][]Role   `json:"inherits"`
 	API      map[Role][]string `json:"api"`
+	ProPass  []string          `json:"pro_pass"`
 }
 
 func Load() (Policy, error) {
@@ -63,7 +64,23 @@ func Load() (Policy, error) {
 			}
 		}
 	}
+	for _, rule := range policy.ProPass {
+		method, route, _ := strings.Cut(rule, ":")
+		if !validRule(User, rule) || strings.Contains(route, "*") ||
+			policy.Allows(Guest, method, route) || !policy.Allows(User, method, route) {
+			return policy, fmt.Errorf("invalid Pro Pass rule %q", rule)
+		}
+	}
 	return policy, nil
+}
+
+func (p Policy) RequiresProPass(method, route string) bool {
+	for _, rule := range p.ProPass {
+		if rule == method+":"+route {
+			return true
+		}
+	}
+	return false
 }
 
 func validRule(role Role, rule string) bool {

@@ -180,4 +180,120 @@ BEGIN
     UPDATE nep.gems SET hidden_at=clock_timestamp() WHERE id=gem_id;
     ASSERT NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.nep_nearby(fix)) WHERE value->>'id'=gem_id::text);
 END $$;
+
+DO $$
+DECLARE
+    poster uuid := gen_random_uuid();
+    reader uuid := gen_random_uuid();
+    fix jsonb := '{"latitude":10.2,"longitude":106.2,"accuracy_m":5}';
+    request_id uuid;
+    pin jsonb;
+    gem uuid;
+    image_key text;
+    expiry timestamptz;
+BEGIN
+    INSERT INTO auth.users (id) VALUES (poster), (reader);
+    INSERT INTO nep.zones (name,latitude,longitude,radius_m) VALUES ('Pass fixture',10.2,106.2,100);
+    fix := fix || jsonb_build_object('captured_at',clock_timestamp());
+    FOR i IN 1..10 LOOP
+        request_id := gen_random_uuid();
+        pin := public.nep_post(poster, request_id, 'story','A free Gem',fix,NULL);
+    END LOOP;
+    ASSERT pin = public.nep_post(poster, request_id, 'story','A free Gem',fix,NULL);
+    ASSERT (public.nep_pass_status(poster)->>'gems_posted_today')::int = 10;
+    ASSERT public.nep_user_profile(poster)->'pass'->>'plan' = 'free';
+    BEGIN
+        PERFORM public.nep_post(poster, gen_random_uuid(), 'story','Over quota',fix,NULL);
+        RAISE EXCEPTION 'expected Free Pass quota';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM = 'DAILY_GEM_LIMIT', SQLERRM;
+    END;
+    gem := (pin->>'id')::uuid;
+    image_key := gem::text || '/' || gen_random_uuid()::text || '.png';
+    BEGIN
+        PERFORM public.nep_set_gem_image(poster, gem, 'image/png', image_key);
+        RAISE EXCEPTION 'expected Pro Pass check';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM = 'PRO_PASS_REQUIRED', SQLERRM;
+    END;
+    ASSERT public.nep_apply_pro_payment(poster, 'demo:' || poster || ':fixture');
+    expiry := (public.nep_pass_status(poster)->>'pro_expires_at')::timestamptz;
+    ASSERT NOT public.nep_apply_pro_payment(poster, 'demo:' || poster || ':fixture');
+    ASSERT (public.nep_pass_status(poster)->>'pro_expires_at')::timestamptz = expiry;
+    ASSERT public.nep_apply_pro_payment(poster, 'demo:' || poster || ':renewal');
+    ASSERT (public.nep_pass_status(poster)->>'pro_expires_at')::timestamptz = expiry + interval '720 hours';
+    ASSERT public.nep_pass_status(poster)->>'plan' = 'pro';
+    ASSERT public.nep_post(poster, gen_random_uuid(), 'story','Pro Gem',fix,NULL) IS NOT NULL;
+    ASSERT NOT has_function_privilege('authenticated', 'public.nep_set_gem_image(uuid,uuid,text,text)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('anon', 'public.nep_get_gem_image(uuid,uuid)', 'EXECUTE');
+    ASSERT public.nep_check_gem_image_upload(poster, gem);
+    BEGIN
+        PERFORM public.nep_check_gem_image_upload(reader, gem);
+        RAISE EXCEPTION 'expected upload ownership check';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM = 'GEM_UNAVAILABLE', SQLERRM;
+    END;
+    INSERT INTO nep.gem_images (gem_id, content_type, data) VALUES (gem, 'image/png', decode('AA==','base64'));
+    ASSERT public.nep_get_gem_image(poster, gem)->>'data' = 'AA==';
+    PERFORM public.nep_set_gem_image(poster, gem, 'image/png', image_key);
+    ASSERT NOT (public.nep_get_gem_image(poster, gem) ? 'data');
+    ASSERT public.nep_set_gem_image(poster, gem, 'image/png', gem::text || '/' || gen_random_uuid()::text || '.png')->>'previous_key' = image_key;
+    image_key := public.nep_get_gem_image(poster, gem)->>'object_key';
+    ASSERT public.nep_get_gem_image(reader, gem) IS NULL;
+    ASSERT (public.nep_unlock(reader, gem, fix)->>'has_image')::boolean;
+    ASSERT public.nep_get_gem_image(reader, gem)->>'object_key' = image_key;
+    UPDATE nep.pro_passes SET expires_at = clock_timestamp() - interval '1 second' WHERE user_id = poster;
+    ASSERT public.nep_pass_status(poster)->>'plan' = 'free';
+    UPDATE nep.gems SET created_at = date_trunc('day', created_at, 'UTC') - interval '1 second'
+        WHERE author_id = poster AND id <> gem;
+    ASSERT (public.nep_pass_status(poster)->>'gems_posted_today')::int = 1;
+    ASSERT public.nep_post(poster, gen_random_uuid(), 'story','A new day',fix,NULL) IS NOT NULL;
+    ASSERT public.nep_get_gem_image(reader, gem)->>'object_key' = image_key;
+    UPDATE nep.gems SET hidden_at = clock_timestamp() WHERE id = gem;
+    ASSERT public.nep_get_gem_image(reader, gem) IS NULL;
+    ASSERT NOT has_function_privilege('authenticated', 'public.nep_apply_pro_payment(uuid,text)', 'EXECUTE');
+END $$;
+
+DO $$
+DECLARE
+    buyer uuid := gen_random_uuid();
+    visitor uuid := gen_random_uuid();
+    seed uuid;
+    session text := 'demo:' || buyer || ':fixture';
+BEGIN
+    BEGIN
+        INSERT INTO nep.user_profiles (account_id) VALUES (buyer);
+        RAISE EXCEPTION 'profile without an Auth user accepted';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO nep.pro_payments (session_id, user_id) VALUES (session, buyer);
+        RAISE EXCEPTION 'payment linked to a nonexistent Auth user';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    INSERT INTO auth.users (id) VALUES (buyer);
+    ASSERT public.nep_apply_pro_payment(buyer, session);
+    DELETE FROM auth.users WHERE id = buyer;
+    ASSERT NOT EXISTS (SELECT FROM nep.user_profiles WHERE account_id = buyer);
+    ASSERT NOT EXISTS (SELECT FROM nep.pro_passes WHERE user_id = buyer);
+    ASSERT EXISTS (SELECT FROM nep.pro_payments WHERE session_id = session AND user_id IS NULL);
+
+    INSERT INTO nep.gems (zone_id, latitude, longitude, category, message, created_at, original_expiry, expires_at)
+    SELECT id, latitude, longitude, 'story', 'Unlock FK fixture', now(), now() + interval '1 day', now() + interval '1 day'
+    FROM nep.zones WHERE name = 'Pass fixture' RETURNING id INTO STRICT seed;
+    BEGIN
+        INSERT INTO nep.unlocks (gem_id, user_id) VALUES (seed, visitor);
+        RAISE EXCEPTION 'unlock without an Auth user accepted';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    INSERT INTO auth.users (id) VALUES (visitor);
+    INSERT INTO nep.unlocks (gem_id, user_id) VALUES (seed, visitor);
+    INSERT INTO nep.reports (gem_id, user_id, reason) VALUES (seed, visitor, 'spam');
+    BEGIN
+        DELETE FROM auth.users WHERE id = visitor;
+        RAISE EXCEPTION 'deleting a user with unlock history must require explicit cleanup';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    ASSERT EXISTS (SELECT FROM nep.reports WHERE gem_id = seed AND user_id = visitor);
+END $$;
 ROLLBACK;

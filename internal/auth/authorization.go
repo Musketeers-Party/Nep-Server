@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"nep-server/internal/database"
 	"nep-server/internal/rbac"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
@@ -48,6 +49,18 @@ func (m *Module) Authorize(policy rbac.Policy) gin.HandlerFunc {
 			})
 			c.Abort()
 			return
+		}
+		if policy.RequiresProPass(method, route) {
+			pass, err := database.LoadPass(c.Request.Context(), m.service.repo.client, caller.ID)
+			if err != nil || pass == nil || !pass.CanUploadPicture {
+				problem := &core.Problem{Status: 403, Code: utils.ProPassRequired, Message: "An active Pro Pass is required"}
+				if err != nil {
+					problem = &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Unable to check Pro Pass"}
+				}
+				m.handler.RespondError(c, problem)
+				c.Abort()
+				return
+			}
 		}
 		c.Set("nep.identity", caller)
 		c.Next()

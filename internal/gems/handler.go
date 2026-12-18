@@ -2,6 +2,7 @@ package gems
 
 import (
 	"context"
+	"net/http"
 
 	"nep-server/internal/auth"
 	"nep-server/internal/utils"
@@ -75,6 +76,58 @@ func (h *Handler) create() gin.HandlerFunc {
 	return body(h, 201, "Gem created", func(c *gin.Context, input postInput) (CreatedGem, error) {
 		return h.service.create(c.Request.Context(), auth.CurrentIdentity(c), input)
 	})
+}
+
+// @Summary Upload or replace a Gem picture
+// @Description Requires an active Pro Pass and a live Gem owned by the caller. Upload one JPEG or PNG, up to 2 MiB and 2048 × 2048 pixels.
+// @Tags Gems
+// @Accept mpfd
+// @Security BearerAuth
+// @Param id path string true "Gem UUID" format(uuid)
+// @Param image formData file true "JPEG or PNG image"
+// @Success 204
+// @Failure 400,401,403,404,413,429,503 {object} core.APIResponse
+// @Router /v1/gems/{id}/image [put]
+func (h *Handler) uploadImage(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || id == uuid.Nil {
+		h.RespondError(c, invalid)
+		return
+	}
+	raw, err := core.ReadPicture(c.Writer, c.Request, "image", "Gem picture")
+	if err == nil {
+		err = h.service.uploadImage(c.Request.Context(), auth.Subject(c), id.String(), raw)
+	}
+	if err != nil {
+		h.RespondError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// @Summary Download a Gem picture
+// @Description The owner and users who unlocked this live Gem can download its picture.
+// @Tags Gems
+// @Produce jpeg,png
+// @Security BearerAuth
+// @Param id path string true "Gem UUID" format(uuid)
+// @Success 200 {file} file
+// @Failure 400,401,403,404,429,503 {object} core.APIResponse
+// @Router /v1/gems/{id}/image [get]
+func (h *Handler) downloadImage(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || id == uuid.Nil {
+		h.RespondError(c, invalid)
+		return
+	}
+	picture, err := h.service.downloadImage(c.Request.Context(), auth.Subject(c), id.String())
+	if err != nil {
+		h.RespondError(c, err)
+		return
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, picture.ContentType, picture.Data)
 }
 
 // rate records a Good or Trap vote after unlock.

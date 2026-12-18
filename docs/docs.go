@@ -221,6 +221,157 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/gems/{id}/image": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The owner and users who unlocked this live Gem can download its picture.",
+                "produces": [
+                    "image/jpeg",
+                    "image/png"
+                ],
+                "tags": [
+                    "Gems"
+                ],
+                "summary": "Download a Gem picture",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Gem UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires an active Pro Pass and a live Gem owned by the caller. Upload one JPEG or PNG, up to 2 MiB and 2048 × 2048 pixels.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "tags": [
+                    "Gems"
+                ],
+                "summary": "Upload or replace a Gem picture",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Gem UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "JPEG or PNG image",
+                        "name": "image",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/gems/{id}/rating": {
             "post": {
                 "security": [
@@ -509,6 +660,147 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/pass": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Passes"
+                ],
+                "summary": "Get current pass and Gem allowance",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/core.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/database.PassStatus"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/pass/checkout": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "QA only. Waits five seconds, grants or extends Pro Pass without charging money, and returns the current pass.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Passes"
+                ],
+                "summary": "Simulate a 30-day Pro Pass purchase",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reuse the same UUID when retrying a demo purchase",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/core.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/database.PassStatus"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/core.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/policy": {
             "get": {
                 "produces": [
@@ -613,7 +905,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the profile and the public Supabase Storage avatar URL when an avatar has been uploaded.",
+                "description": "Returns the profile, current pass, and the public Supabase Storage avatar URL when available.",
                 "produces": [
                     "application/json"
                 ],
@@ -907,6 +1199,33 @@ const docTemplate = `{
                 }
             }
         },
+        "database.PassStatus": {
+            "type": "object",
+            "properties": {
+                "can_upload_picture": {
+                    "type": "boolean"
+                },
+                "daily_gem_limit": {
+                    "type": "integer"
+                },
+                "gems_posted_today": {
+                    "type": "integer"
+                },
+                "plan": {
+                    "type": "string",
+                    "enum": [
+                        "free",
+                        "pro"
+                    ]
+                },
+                "pro_expires_at": {
+                    "type": "string"
+                },
+                "resets_at": {
+                    "type": "string"
+                }
+            }
+        },
         "gems.Coordinates": {
             "type": "object",
             "required": [
@@ -1053,6 +1372,9 @@ const docTemplate = `{
                 "expires_at": {
                     "type": "string",
                     "format": "date-time"
+                },
+                "has_image": {
+                    "type": "boolean"
                 },
                 "hint": {
                     "type": "string"
@@ -1269,6 +1591,9 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "pass": {
+                    "$ref": "#/definitions/database.PassStatus"
+                },
                 "username": {
                     "type": "string"
                 }
@@ -1301,6 +1626,8 @@ const docTemplate = `{
                 "ALREADY_RATED",
                 "IDEMPOTENCY_CONFLICT",
                 "RATE_LIMITED",
+                "DAILY_GEM_LIMIT",
+                "PRO_PASS_REQUIRED",
                 "SERVICE_UNAVAILABLE",
                 "INTERNAL_ERROR",
                 "NOT_FOUND",
@@ -1323,6 +1650,8 @@ const docTemplate = `{
                 "AlreadyRated",
                 "IdempotencyConflict",
                 "RateLimited",
+                "DailyGemLimit",
+                "ProPassRequired",
                 "ServiceUnavailable",
                 "InternalError",
                 "NotFound",

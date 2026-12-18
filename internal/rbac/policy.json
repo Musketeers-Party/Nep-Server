@@ -4,6 +4,7 @@
     "user": ["guest"],
     "admin": ["user"]
   },
+  "pro_pass": ["PUT:/v1/gems/:id/image"],
   "api": {
     "guest": [
       "GET:/healthz",
@@ -17,9 +18,13 @@
       "GET:/v1/users/me",
       "PATCH:/v1/users/me",
       "POST:/v1/users/me/avatar",
+      "GET:/v1/pass",
+      "POST:/v1/pass/checkout",
       "POST:/v1/gems",
       "POST:/v1/gems/nearby",
       "POST:/v1/gems/:id/unlock",
+      "GET:/v1/gems/:id/image",
+      "PUT:/v1/gems/:id/image",
       "POST:/v1/gems/:id/rating",
       "POST:/v1/gems/:id/reports",
       "POST:/v1/telemetry"

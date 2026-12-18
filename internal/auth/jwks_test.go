@@ -37,7 +37,8 @@ func TestProviderTokensAndKeyRotation(t *testing.T) {
 		encoded := base64.RawURLEncoding
 		_ = json.NewEncoder(w).Encode(struct{ Keys []jwk }{Keys: []jwk{{
 			ID: kid, Type: "EC", Alg: "ES256", Use: "sig", Crv: "P-256",
-			X: encoded.EncodeToString(current.X.Bytes()), Y: encoded.EncodeToString(current.Y.Bytes()),
+			X: encoded.EncodeToString(current.X.FillBytes(make([]byte, 32))),
+			Y: encoded.EncodeToString(current.Y.FillBytes(make([]byte, 32))),
 		}}})
 	}))
 	defer server.Close()

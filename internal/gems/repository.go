@@ -29,6 +29,24 @@ func (r *Repository) Unlock(ctx context.Context, user, id string, fix Fix) (Unlo
 	)
 }
 
+func (r *Repository) checkUpload(ctx context.Context, author, id string) error {
+	ok, err := rpc[bool](ctx, r, "nep_check_gem_image_upload", map[string]any{"p_user": author, "p_id": id})
+	if err == nil && !ok {
+		return gemProblems[utils.GemUnavailable]
+	}
+	return err
+}
+
+func (r *Repository) setImage(ctx context.Context, author, id, contentType, key string) (imageUpdate, error) {
+	return rpc[imageUpdate](ctx, r, "nep_set_gem_image", map[string]any{
+		"p_user": author, "p_id": id, "p_content_type": contentType, "p_key": key,
+	})
+}
+
+func (r *Repository) image(ctx context.Context, user, id string) (*gemImage, error) {
+	return rpc[*gemImage](ctx, r, "nep_get_gem_image", map[string]any{"p_user": user, "p_id": id})
+}
+
 func (r *Repository) CreateGem(
 	ctx context.Context,
 	author auth.Identity,
@@ -79,6 +97,16 @@ func rpc[T any](ctx context.Context, r *Repository, name string, args map[string
 }
 
 var gemProblems = map[utils.Code]*core.Problem{
+	utils.DailyGemLimit: {
+		Status:  429,
+		Code:    utils.DailyGemLimit,
+		Message: "Free Pass allows 10 Gems per UTC day",
+	},
+	utils.ProPassRequired: {
+		Status:  403,
+		Code:    utils.ProPassRequired,
+		Message: "An active Pro Pass is required",
+	},
 	utils.InvalidExpiry: {
 		Status:  400,
 		Code:    utils.InvalidExpiry,

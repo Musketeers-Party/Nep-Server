@@ -5,6 +5,7 @@ import (
 
 	"nep-server/internal/app"
 	"nep-server/internal/auth"
+	"nep-server/internal/storage"
 	"nep-server/pkg/core"
 
 	"github.com/gin-gonic/gin"
@@ -22,8 +23,8 @@ func NewModule(c *app.Container) *Module {
 			service: &Service{
 				BaseService: core.NewBaseService(logger),
 				repo:        &Repository{client: c.DB},
-				avatars:     newAvatarStore(c.Config.AvatarS3),
-				avatarURL:   strings.TrimRight(c.Config.SupabaseURL, "/") + "/storage/v1/object/public/" + avatarBucket + "/",
+				avatars:     storage.NewPictures(c.Config.AvatarS3, storage.Avatars),
+				avatarURL:   strings.TrimRight(c.Config.SupabaseURL, "/") + "/storage/v1/object/public/" + storage.Avatars + "/",
 			},
 		},
 	}

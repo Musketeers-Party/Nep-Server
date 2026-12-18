@@ -62,7 +62,7 @@ Every JSON API response has `code` and `messages` (a string), with `data` when t
 
 ## Profiles and avatars
 
-Apply migration `00005_user_profiles.sql`. With a bearer token:
+Apply migrations through `00016_auth_user_relations.sql`. `nep.user_profiles.account_id` is both the primary key and a foreign key to `auth.users.id`. Signups create a profile automatically, and migration 16 fills in missing profiles for older accounts. With a bearer token:
 
 - `PATCH /v1/users/me` takes `{"username":"new-name"}`. This changes the display username; Supabase email sign-in is unchanged.
 - `POST /v1/users/me/avatar` takes a multipart file named `avatar` (JPEG or PNG up to 2 MiB and 2048 × 2048 pixels). The response includes the public `data.avatar_url`.
@@ -83,6 +83,38 @@ ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
 ```
 
 Delete the role override to revoke admin access. Gin checks the current role on each protected request, so changes take effect without reissuing tokens. Roles stay server-side. Unauthorized calls to admin-only routes, unknown routes, and unsupported methods all return an empty `404` with no authentication or method hints. Other protected routes still return `401` for missing or invalid credentials and `403` for insufficient access.
+
+### Account deletion and historical data
+
+Deleting an Auth account removes its profile, role and active pass. Payment records keep their session IDs and clear `user_id`. Authored Gems and unlocks block account deletion until explicitly handled; deleting unlocks also deletes the associated ratings and reports. Operator audit IDs remain historical identifiers.
+
+Migration 16 preserves any existing rows with missing Auth users. Check for unvalidated foreign keys after upgrading:
+
+```sql
+SELECT conrelid::regclass AS relation, conname
+FROM pg_constraint
+WHERE connamespace = 'nep'::regnamespace AND contype = 'f' AND NOT convalidated;
+```
+
+New writes are checked even if a constraint appears here. Review and reconcile orphaned rows before running `ALTER TABLE <relation> VALIDATE CONSTRAINT <conname>`.
+
+## Free Pass and Pro Pass
+
+Apply migrations through `00017_gem_image_storage.sql`. Signed-in accounts default to **Free Pass**: text-only Gems and up to 10 new Gems per UTC day. Deleted and expired Gems still count for the day they were posted. Replaying the same valid `request_id` does not use another slot. At the cap, creation returns `429 DAILY_GEM_LIMIT`. **Pro Pass** removes the daily cap and enables Gem pictures; ordinary endpoint rate limits still apply. A pass does not change the account's role.
+
+Create a **private** Supabase Storage bucket named `gem-images` in the same project as `avatars`. The server reuses the `AVATAR_S3_*` settings above and needs read, write, and delete access to this bucket. Keep direct client access disabled so Gin can enforce the unlock check. If S3 is unavailable, picture uploads and S3 downloads return `503`; text Gems still work.
+
+New pictures are stored in S3. PostgreSQL stores the object key and content type. Pictures uploaded before migration 17 remain readable from PostgreSQL until replaced. Replacement removes the previous object after the database accepts the new key. Hiding or deleting a Gem blocks access to the picture and retains the underlying object.
+
+- `GET /v1/pass` and `GET /v1/users/me` (under `data.pass`) return `plan` (`free` or `pro`), `can_upload_picture`, `daily_gem_limit` (`null` for Pro), `gems_posted_today`, UTC `resets_at`, and `pro_expires_at` when active.
+- Create a Gem with the existing `POST /v1/gems` JSON request. Then use `PUT /v1/gems/:id/image` with one multipart `image` file (JPEG or PNG, up to 2 MiB and 2048 × 2048 pixels). This requires an active Pro Pass and a live Gem owned by the caller. It returns `204`.
+- Gem unlock responses include `has_image`. Use authenticated `GET /v1/gems/:id/image` to fetch the picture as bytes. The owner and users who unlocked the live Gem can read it, including after the owner's Pro Pass expires.
+
+### Demo checkout
+
+With `APP_ENV=qa` (the default), a registered user can call `POST /v1/pass/checkout` with a bearer token and no body. The server waits five seconds, grants 30 days of Pro Pass or extends an active pass by 30 days, then returns `200` with the same `data` as `GET /v1/pass`. No money is charged. Cancelling during the delay stops the purchase.
+
+Send a UUID in `Idempotency-Key` and reuse it on retries to prevent a second extension. Without a key, each request is a new purchase. Demo passes persist in the configured database. Use a separate database for QA; `APP_ENV=pilot` disables checkout (`503`) but still honors existing passes.
 
 ## Operator console
 

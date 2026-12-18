@@ -3,9 +3,11 @@ package gems
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"nep-server/internal/auth"
+	"nep-server/internal/storage"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
@@ -19,7 +21,9 @@ var invalid = &core.Problem{
 }
 
 type Service struct {
-	repo *Repository
+	core.BaseService
+	repo   *Repository
+	images *storage.Pictures
 }
 
 func (s *Service) policy() policy {
@@ -37,6 +41,71 @@ func (s *Service) nearby(ctx context.Context, center Coordinates) ([]Pin, error)
 
 func (s *Service) unlock(ctx context.Context, user, id string, fix Fix) (Unlocked, error) {
 	return s.repo.Unlock(ctx, user, id, fix)
+}
+
+var imageUnavailable = &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Gem picture storage is unavailable"}
+
+func (s *Service) uploadImage(ctx context.Context, author, id string, raw []byte) error {
+	if s.images == nil {
+		return imageUnavailable
+	}
+	if err := s.repo.checkUpload(ctx, author, id); err != nil {
+		return err
+	}
+	data, format, err := core.EncodePicture(raw, "Gem picture")
+	if err != nil {
+		return err
+	}
+	key := id + "/" + uuid.NewString() + "." + format
+	contentType := "image/" + format
+	if err := s.images.Put(ctx, key, contentType, data); err != nil {
+		s.Logger.Warn("Gem picture upload failed")
+		return imageUnavailable
+	}
+	update, err := s.repo.setImage(ctx, author, id, contentType, key)
+	if err != nil {
+		// A transport timeout may hide a successful commit. Only discard confirmed rejections.
+		if _, rejected := err.(*core.Problem); rejected {
+			s.removeImage(ctx, key)
+		} else {
+			s.Logger.Warn("Gem picture update was not acknowledged")
+		}
+		return err
+	}
+	if update.PreviousKey != key && strings.HasPrefix(update.PreviousKey, id+"/") {
+		s.removeImage(ctx, update.PreviousKey)
+	}
+	return nil
+}
+
+func (s *Service) removeImage(ctx context.Context, key string) {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	if err := s.images.Remove(cleanup, key); err != nil {
+		s.Logger.Warn("Gem picture cleanup failed")
+	}
+}
+
+func (s *Service) downloadImage(ctx context.Context, user, id string) (*gemImage, error) {
+	picture, err := s.repo.image(ctx, user, id)
+	if err != nil {
+		return nil, err
+	}
+	if picture == nil {
+		return nil, gemProblems[utils.GemUnavailable]
+	}
+	if picture.ObjectKey == "" && len(picture.Data) > 0 {
+		return picture, nil
+	}
+	if s.images == nil || !strings.HasPrefix(picture.ObjectKey, id+"/") {
+		return nil, imageUnavailable
+	}
+	picture.Data, err = s.images.Get(ctx, picture.ObjectKey)
+	if err != nil {
+		s.Logger.Warn("Gem picture download failed")
+		return nil, imageUnavailable
+	}
+	return picture, nil
 }
 
 func (s *Service) create(ctx context.Context, author auth.Identity, input postInput) (CreatedGem, error) {

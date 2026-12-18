@@ -31,8 +31,19 @@ type Pin struct {
 
 type Unlocked struct {
 	Pin
-	Message string  `json:"message"`
-	Rating  *string `json:"rating,omitempty"`
+	Message  string  `json:"message"`
+	Rating   *string `json:"rating,omitempty"`
+	HasImage bool    `json:"has_image"`
+}
+
+type gemImage struct {
+	ContentType string `json:"content_type"`
+	ObjectKey   string `json:"object_key"`
+	Data        []byte `json:"data"`
+}
+
+type imageUpdate struct {
+	PreviousKey string `json:"previous_key"`
 }
 
 type Rating struct {

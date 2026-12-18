@@ -12,6 +12,7 @@ import (
 	"nep-server/internal/auth"
 	"nep-server/internal/database"
 	"nep-server/internal/gems"
+	"nep-server/internal/passes"
 	"nep-server/internal/rbac"
 	"nep-server/internal/telemetry"
 	"nep-server/internal/users"
@@ -64,7 +65,7 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
 	operator.RegisterConsole(engine, container.Config)
-	module.New(users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container), operator).
+	module.New(users.NewModule(container), gems.NewModule(container), passes.NewModule(container), telemetry.NewModule(container), operator).
 		RegisterAt(engine.Group("/v1"))
 	return engine, nil
 }

@@ -1,28 +1,22 @@
 package users
 
 import (
-	"bytes"
 	"context"
-	"image"
-	"image/jpeg"
-	"image/png"
 	"strings"
 	"time"
 
 	"nep-server/internal/auth"
+	"nep-server/internal/storage"
 	"nep-server/internal/utils"
 	"nep-server/pkg/core"
 
 	"github.com/google/uuid"
 )
 
-const maxAvatarBytes = 2 << 20
-const maxAvatarDimension = 2048
-
 type Service struct {
 	core.BaseService
 	repo      *Repository
-	avatars   *avatarStore
+	avatars   *storage.Pictures
 	avatarURL string
 }
 
@@ -54,13 +48,13 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 	if s.avatars == nil {
 		return Profile{}, &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Avatar storage is unavailable"}
 	}
-	data, format, err := encodeAvatar(raw)
+	data, format, err := core.EncodePicture(raw, "Avatar")
 	if err != nil {
 		return Profile{}, err
 	}
 	prefix := "supabase/" + who.ID + "/"
 	key := prefix + uuid.NewString() + "." + format
-	if err := s.avatars.put(ctx, key, "image/"+format, data); err != nil {
+	if err := s.avatars.Put(ctx, key, "image/"+format, data); err != nil {
 		s.Logger.Warn("avatar upload failed")
 		return Profile{}, &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Avatar storage is unavailable"}
 	}
@@ -73,7 +67,7 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 	if update.Previous != key && strings.HasPrefix(update.Previous, prefix) {
 		cleanup, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
-		if err := s.avatars.remove(cleanup, update.Previous); err != nil {
+		if err := s.avatars.Remove(cleanup, update.Previous); err != nil {
 			s.Logger.Warn("previous avatar cleanup failed")
 		}
 	}
@@ -81,40 +75,9 @@ func (s *Service) updateAvatar(ctx context.Context, who auth.Identity, raw []byt
 }
 
 func (s *Service) profile(row profileRecord, who auth.Identity) Profile {
-	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous}
+	result := Profile{ID: row.ID, Username: row.Username, Email: row.Email, Anonymous: who.Anonymous, Pass: row.Pass}
 	if row.AvatarKey != "" {
 		result.AvatarURL = s.avatarURL + row.AvatarKey
 	}
 	return result
-}
-
-func encodeAvatar(raw []byte) ([]byte, string, error) {
-	const unsupportedImage = "Avatar must be a valid JPEG or PNG image"
-	if len(raw) > maxAvatarBytes {
-		return nil, "", &core.Problem{Status: 413, Code: utils.InvalidInput, Message: "Avatar must be at most 2 MiB"}
-	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || (format != "jpeg" && format != "png") {
-		return nil, "", &core.Problem{Status: 400, Code: utils.InvalidInput, Message: unsupportedImage}
-	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxAvatarDimension || cfg.Height > maxAvatarDimension {
-		return nil, "", &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Avatar dimensions must be at most 2048 × 2048"}
-	}
-	img, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return nil, "", &core.Problem{Status: 400, Code: utils.InvalidInput, Message: unsupportedImage}
-	}
-	var out bytes.Buffer
-	if format == "jpeg" {
-		err = jpeg.Encode(&out, img, nil)
-	} else {
-		err = png.Encode(&out, img)
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if out.Len() > maxAvatarBytes {
-		return nil, "", &core.Problem{Status: 413, Code: utils.InvalidInput, Message: "Use a smaller avatar image (2 MiB limit)"}
-	}
-	return out.Bytes(), format, nil
 }

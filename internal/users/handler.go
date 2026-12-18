@@ -1,8 +1,6 @@
 package users
 
 import (
-	"errors"
-	"io"
 	"net/http"
 
 	"nep-server/internal/auth"
@@ -36,7 +34,7 @@ func (h *Handler) usernameAvailability(c *gin.Context) {
 
 // me returns the signed-in user's profile.
 // @Summary Get current user
-// @Description Returns the profile and the public Supabase Storage avatar URL when an avatar has been uploaded.
+// @Description Returns the profile, current pass, and the public Supabase Storage avatar URL when available.
 // @Tags Users
 // @Produce json
 // @Security BearerAuth
@@ -90,35 +88,12 @@ func (h *Handler) updateUsername(c *gin.Context) {
 // @Failure 400,401,404,413,429,503 {object} core.APIResponse
 // @Router /v1/users/me/avatar [post]
 func (h *Handler) uploadAvatar(c *gin.Context) {
-	request := c.Request
-	request.Body = http.MaxBytesReader(c.Writer, request.Body, maxAvatarBytes+(64<<10))
-	if err := request.ParseMultipartForm(maxAvatarBytes + (64 << 10)); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			h.RespondError(c, &core.Problem{Status: 413, Code: utils.InvalidInput, Message: "Avatar must be at most 2 MiB"})
-		} else {
-			h.RespondError(c, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Send a multipart avatar file"})
-		}
-		return
-	}
-	defer request.MultipartForm.RemoveAll()
-	files := request.MultipartForm.File["avatar"]
-	if len(files) != 1 {
-		h.RespondError(c, &core.Problem{Status: 400, Code: utils.InvalidInput, Message: "Provide exactly one avatar file"})
-		return
-	}
-	file, err := files[0].Open()
+	data, err := core.ReadPicture(c.Writer, c.Request, "avatar", "Avatar")
 	if err != nil {
 		h.RespondError(c, err)
 		return
 	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
-	if err != nil {
-		h.RespondError(c, err)
-		return
-	}
-	profile, err := h.service.updateAvatar(request.Context(), auth.CurrentIdentity(c), data)
+	profile, err := h.service.updateAvatar(c.Request.Context(), auth.CurrentIdentity(c), data)
 	if err != nil {
 		h.RespondError(c, err)
 		return

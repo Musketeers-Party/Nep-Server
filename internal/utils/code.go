@@ -17,6 +17,8 @@ const (
 	AlreadyRated        Code = "ALREADY_RATED"
 	IdempotencyConflict Code = "IDEMPOTENCY_CONFLICT"
 	RateLimited         Code = "RATE_LIMITED"
+	DailyGemLimit       Code = "DAILY_GEM_LIMIT"
+	ProPassRequired     Code = "PRO_PASS_REQUIRED"
 	ServiceUnavailable  Code = "SERVICE_UNAVAILABLE"
 	InternalError       Code = "INTERNAL_ERROR"
 	NotFound            Code = "NOT_FOUND"
