@@ -36,11 +36,23 @@ func (s *Service) policy() policy {
 }
 
 func (s *Service) nearby(ctx context.Context, center Coordinates) ([]Pin, error) {
-	return s.repo.Nearby(ctx, center)
+	pins, err := s.repo.Nearby(ctx, center)
+	if err != nil {
+		return nil, err
+	}
+	for i := range pins {
+		pins[i].setDistanceFrom(center)
+	}
+	return pins, nil
 }
 
 func (s *Service) unlock(ctx context.Context, user, id string, fix Fix) (Unlocked, error) {
-	return s.repo.Unlock(ctx, user, id, fix)
+	gem, err := s.repo.Unlock(ctx, user, id, fix)
+	if err != nil {
+		return Unlocked{}, err
+	}
+	gem.setDistanceFrom(fix.Coordinates)
+	return gem, nil
 }
 
 var imageUnavailable = &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Gem picture storage is unavailable"}
