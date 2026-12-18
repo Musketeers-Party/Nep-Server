@@ -82,7 +82,6 @@ func validRule(role Role, rule string) bool {
 	return !strings.Contains(strings.TrimSuffix(path, "/*"), "*")
 }
 
-// Allows compares permissions against Gin's registered route template, not a raw URL.
 func (p Policy) Allows(role Role, method, route string) bool {
 	if route == "" || !role.Valid() {
 		return false
@@ -92,7 +91,11 @@ func (p Policy) Allows(role Role, method, route string) bool {
 		if rule == "*" || rule == target {
 			return true
 		}
-		if prefix, wildcard := strings.CutSuffix(rule, "/*"); wildcard && strings.HasPrefix(target, prefix+"/") {
+		if prefix, wildcard := strings.CutSuffix(
+			rule,
+			"/*",
+		); wildcard &&
+			strings.HasPrefix(target, prefix+"/") {
 			return true
 		}
 	}

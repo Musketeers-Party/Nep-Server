@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -12,16 +13,19 @@ import (
 )
 
 type Config struct {
-	Port         string
-	SupabaseURL  string
-	SupabaseKey  string
-	InfluxURL    string
-	InfluxToken  string
-	InfluxOrg    string
-	InfluxBucket string
-	Environment  string
-	AvatarS3     AvatarS3
+	Port                   string
+	SupabaseURL            string
+	SupabaseKey            string
+	SupabasePublishableKey string
+	InfluxURL              string
+	InfluxToken            string
+	InfluxOrg              string
+	InfluxBucket           string
+	Environment            string
+	AvatarS3               AvatarS3
 }
+
+var publishableKey = regexp.MustCompile(`^sb_publishable_[A-Za-z0-9_-]+$`)
 
 type AvatarS3 struct {
 	Endpoint        string
@@ -36,8 +40,9 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		Port: os.Getenv("PORT"), SupabaseURL: strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"),
-		SupabaseKey: os.Getenv("SUPABASE_KEY"),
-		InfluxURL:   os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
+		SupabaseKey:            os.Getenv("SUPABASE_KEY"),
+		SupabasePublishableKey: os.Getenv("SUPABASE_PUBLISHABLE_KEY"),
+		InfluxURL:              os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
 		InfluxOrg: os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
 		Environment: os.Getenv("APP_ENV"),
 		AvatarS3: AvatarS3{
@@ -53,6 +58,9 @@ func Load() (Config, error) {
 	}
 	if cfg.SupabaseKey == "" || !validURL(cfg.SupabaseURL) {
 		return cfg, errors.New("SUPABASE_URL and a server-only SUPABASE_KEY are required")
+	}
+	if cfg.SupabasePublishableKey != "" && !publishableKey.MatchString(cfg.SupabasePublishableKey) {
+		return cfg, errors.New("SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...)")
 	}
 	if cfg.Environment == "" {
 		cfg.Environment = "qa"

@@ -22,6 +22,7 @@ import (
 
 func TestRoutesAndTelemetry(t *testing.T) {
 	const subject = "0ac246ac-28e8-44b0-b666-8fde39499a27"
+	const targetUser = "9bf4ee47-b342-411a-92ac-fd28a679f62d"
 	const email = "pilot+tester@example.com"
 	jwks, sign := testSupabaseAuth(t)
 	var lastPostID atomic.Pointer[uuid.UUID]
@@ -44,6 +45,38 @@ func TestRoutesAndTelemetry(t *testing.T) {
 			fmt.Fprintf(w, "%q", role.Load())
 		case "/rest/v1/rpc/nep_user_profile":
 			fmt.Fprintf(w, `{"id":%q,"username":"pilot-tester","email":%q}`, subject, email)
+		case "/rest/v1/rpc/nep_admin":
+			var args struct {
+				Actor  string `json:"p_actor"`
+				Action string `json:"p_action"`
+				Target string `json:"p_target"`
+				Data   struct {
+					Restricted *bool `json:"restricted"`
+				} `json:"p_data"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&args); err != nil || args.Actor != subject || role.Load() != "admin" {
+				t.Error("admin RPC called without a verified operator")
+				w.WriteHeader(400)
+				return
+			}
+			switch args.Action {
+			case "monitor":
+				fmt.Fprint(w, `{"active_gems":7,"open_reports":0,"users":2,"recent_actions":[]}`)
+			case "list_users", "list_gems", "list_reports":
+				fmt.Fprint(w, `[]`)
+			case "create_gem":
+				fmt.Fprintf(w, `{"id":%q}`, subject)
+			case "set_user_access":
+				if args.Target != targetUser || args.Data.Restricted == nil || !*args.Data.Restricted {
+					t.Error("admin RPC did not receive the access change")
+				}
+				fmt.Fprintf(w, `{"id":%q}`, targetUser)
+			default:
+				if args.Target != subject {
+					t.Error("admin RPC did not receive the target")
+				}
+				fmt.Fprintf(w, `{"id":%q}`, subject)
+			}
 		case "/rest/v1/rpc/nep_nearby":
 			fmt.Fprint(w, `[]`)
 		case "/rest/v1/rpc/nep_post":
@@ -108,7 +141,7 @@ func TestRoutesAndTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine, err := endpointLoad(&app.Container{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Config: config.Config{SupabaseURL: supabase.URL, Environment: "qa",
+		Config: config.Config{SupabaseURL: supabase.URL, SupabaseKey: "test-key", SupabasePublishableKey: "sb_publishable_test", Environment: "qa",
 			InfluxURL: influx.URL, InfluxOrg: "org", InfluxBucket: "bucket", InfluxToken: "write-only"}})
 	if err != nil {
 		t.Fatal(err)
@@ -167,17 +200,44 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	request("PATCH", "/v1/auth/password", `{}`, "", 404)
 	token := sign(supabase.URL, subject)
 	request("GET", "/v1/users/me", "", sign(supabase.URL, uuid.NewString()), 401)
-	request("GET", "/admin", "", "", 404)
-	request("GET", "/admin", "", "invalid-token", 404)
-	request("GET", "/admin", "", token, 404)
-	request("POST", "/admin", "", "", 404)
+	unknown := request("GET", "/no-such-route", "", "", 404)
+	concealed := request("GET", "/v1/admin/monitoring", "", "", 404)
+	if concealed.Header().Get("Cache-Control") != unknown.Header().Get("Cache-Control") {
+		t.Fatal("admin-only route can be distinguished from an unknown route")
+	}
+	request("GET", "/v1/admin/monitoring", "", "invalid-token", 404)
+	request("GET", "/v1/admin/monitoring", "", token, 404)
+	request("POST", "/v1/admin/monitoring", "", "", 404)
+	request("PATCH", "/v1/admin/users/"+targetUser, `{"restricted":true}`, token, 404)
 	role.Store("admin")
-	admin := request("GET", "/admin", "", token, 200)
-	if !strings.Contains(admin.Body.String(), `"messages":"this is admin page"`) {
+	admin := request("GET", "/v1/admin/monitoring", "", token, 200)
+	if !strings.Contains(admin.Body.String(), `"active_gems":7`) || admin.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected admin response: %s", admin.Body)
 	}
+	for _, resource := range []string{"gems", "reports", "users"} {
+		request("GET", "/v1/admin/"+resource+"?offset=50", "", token, 200)
+	}
+	request("GET", "/v1/admin/users?offset=-1", "", token, 400)
+	gemInput := `{"category":"story","message":"Operator seed","latitude":10.2,"longitude":106.2}`
+	request("POST", "/v1/admin/gems", gemInput, token, 201)
+	request("PUT", "/v1/admin/gems/"+subject, gemInput, token, 200)
+	request("DELETE", "/v1/admin/gems/"+subject, "", token, 200)
+	request("PATCH", "/v1/admin/reports/"+subject, `{"resolved":false}`, token, 200)
+	request("PATCH", "/v1/admin/users/"+targetUser, `{"role":"admin"}`, token, 400)
+	request("PATCH", "/v1/admin/users/"+targetUser, `{"restricted":true}`, token, 200)
 	role.Store("user")
-	request("GET", "/admin", "", token, 404)
+	request("GET", "/v1/admin/monitoring", "", token, 404)
+	console := httptest.NewRecorder()
+	engine.ServeHTTP(console, httptest.NewRequest("GET", "/operator", nil))
+	if console.Code != 200 || !strings.Contains(console.Body.String(), "Operator console") ||
+		!strings.Contains(console.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
+		!strings.Contains(console.Header().Get("Content-Security-Policy"), "connect-src 'self' "+supabase.URL+";") {
+		t.Fatalf("operator shell unavailable or missing CSP: %d", console.Code)
+	}
+	authConfig := request("GET", "/operator/auth-config", "", "", 200)
+	if strings.Contains(authConfig.Body.String(), "test-key") || !strings.Contains(authConfig.Body.String(), "sb_publishable_test") {
+		t.Fatal("operator auth config must expose only browser credentials")
+	}
 	me := request("GET", "/v1/users/me", "", token, 200)
 	if !strings.Contains(me.Body.String(), `"data":{"id":"`+subject+`","username":"pilot-tester","email":"`+email+`","anonymous":false}`) ||
 		strings.Contains(me.Body.String(), `"role"`) {

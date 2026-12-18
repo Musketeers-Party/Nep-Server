@@ -36,7 +36,13 @@ func TestSwaggerDocumentsRegisteredRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, route := range engine.Routes() {
-		if strings.HasPrefix(route.Path, "/docs/") {
+		if strings.HasPrefix(route.Path, "/v1/admin/") {
+			if _, ok := spec.Paths[strings.ReplaceAll(route.Path, ":id", "{id}")]; ok {
+				t.Errorf("operator route %s must not appear in public Swagger", route.Path)
+			}
+			continue
+		}
+		if strings.HasPrefix(route.Path, "/docs/") || strings.HasPrefix(route.Path, "/operator") {
 			continue
 		}
 		path := strings.ReplaceAll(route.Path, ":id", "{id}")
@@ -47,7 +53,7 @@ func TestSwaggerDocumentsRegisteredRoutes(t *testing.T) {
 		}
 		protected := strings.HasPrefix(path, "/v1/gems") ||
 			path == "/v1/users/me" || strings.HasPrefix(path, "/v1/users/me/") ||
-			path == "/v1/telemetry" || path == "/admin"
+			path == "/v1/telemetry"
 		bearer := false
 		for _, requirement := range operation.Security {
 			if _, ok := requirement["BearerAuth"]; ok {

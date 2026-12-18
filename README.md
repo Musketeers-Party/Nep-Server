@@ -84,9 +84,26 @@ ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
 
 Delete the role override to revoke admin access. Gin checks the current role on each protected request, so changes take effect without reissuing tokens. Roles stay server-side. Unauthorized calls to admin-only routes, unknown routes, and unsupported methods all return an empty `404` with no authentication or method hints. Other protected routes still return `401` for missing or invalid credentials and `403` for insufficient access.
 
+## Operator console
+
+Apply migration `00014_admin_operations.sql` with `./migrate.sh`, assign an administrator as shown above, and open `/operator` on the API host over HTTPS (or `http://localhost:8080/operator` for local development). Configure `SUPABASE_PUBLISHABLE_KEY` with the project's `sb_publishable_...` key to enable email/password sign-in. The console sends credentials directly to the configured Supabase Auth endpoint. Use the access-token option if signing in through another Supabase flow. The console keeps the access token in memory; lock or leave the page to clear it.
+
+The operator API uses `Authorization: Bearer <access_token>`. Successful writes return `data.id`. Lists return up to 50 records per page (`?offset=0`, `?offset=50`, up to `10000`).
+
+| Method and path | Operation |
+| --- | --- |
+| `GET /v1/admin/monitoring` | Active Gems, open reports, total accounts, recent operator actions, and process-local uptime and HTTP/5xx counters. |
+| `GET /v1/admin/gems` | List Gems, including hidden and deleted records. |
+| `POST /v1/admin/gems`, `PUT /v1/admin/gems/:id` | Supply `category`, `message`, `latitude`, and `longitude`. Creation and moves must be inside an active zone. Optional RFC 3339 `expires_at` defaults to 24 hours on creation and is preserved on edit. |
+| `DELETE /v1/admin/gems/:id` | Hide the Gem from the app immediately and retain its record and reports. |
+| `GET /v1/admin/reports`, `PATCH /v1/admin/reports/:id` | Review open reports first; send `{"resolved":true}` to resolve or `{"resolved":false}` to reopen. |
+| `GET /v1/admin/users`, `PATCH /v1/admin/users/:id` | List manageable accounts; send `{"restricted":true}` to limit an account to public app routes, or `{"restricted":false}` to restore app access. |
+
+Administrator assignment stays in the database. The console does not return account roles, user emails, or reporter identities. Successful mutations are recorded in `nep.admin_audit`. The monitoring tab shows server activity; mobile telemetry remains in InfluxDB for Grafana.
+
 ## Gem operations
 
-Use the `nep` schema from a separate operator session, never from the mobile app. Add reviewed public zones via `nep.zones`. Seed with `author_id` and `request_id` both null, coordinates inside the approved zone and explicit timestamps. `nep.reports` is the moderation queue; an authorized operator can hide a Gem by setting `nep.gems.hidden_at`. Avoid refreshing a seed by modifying user Gem rows.
+Add reviewed public zones via `nep.zones` from a database operator session. Use the operator console to seed Gems, review reports, and moderate existing Gems.
 
 See [specs.md](specs.md) for routes and error codes. Coordinates are numeric `latitude`/`longitude`; a fix also includes `accuracy_m` and `captured_at` as an RFC 3339 date-time (for example, `2026-12-08T06:11:02Z`). Send the actual GPS capture time, no more than 30 seconds old. The nearby and unlock request bodies are the coordinate/fix objects themselves. To create a Gem, send `{ "category": "story", "message": "...", "fix": { ... } }`; the server returns its generated `data.request_id`. For automatic retries after an unknown outcome, send your own `request_id` on the first attempt and reuse it with the same position, category, message, and expiry. Requests without an ID are treated as new posts.
 

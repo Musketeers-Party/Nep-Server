@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nép Operator</title>
+  <link rel="stylesheet" href="/operator/console.css">
+  <script src="/operator/console.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">NÉP / OPERATIONS</p><h1>Operator console</h1></div>
+      <button id="lock" type="button" hidden>Lock console</button>
+    </header>
+    <section id="connect" class="panel" aria-labelledby="connect-title">
+      <h2 id="connect-title">Connect your operator session</h2>
+      <p>Your session is kept in this tab’s memory until you lock or leave the page.</p>
+      <form id="sign-in" hidden>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in</button>
+      </form>
+      <details id="token-option" open>
+        <form id="token-form">
+          <label>Access token <input name="token" type="password" required autocomplete="off" spellcheck="false" maxlength="8200"></label>
+          <button type="submit">Connect</button>
+        </form>
+      </details>
+      <noscript>The operator console requires JavaScript.</noscript>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="workspace" hidden aria-label="Operator workspace">
+      <nav aria-label="Operator views">
+        <button type="button" data-view="monitoring" aria-pressed="true">Monitoring</button>
+        <button type="button" data-view="gems" aria-pressed="false">Gems</button>
+        <button type="button" data-view="reports" aria-pressed="false">Reports</button>
+        <button type="button" data-view="users" aria-pressed="false">Users</button>
+      </nav>
+      <div class="toolbar">
+        <h2 id="view-title">Monitoring</h2>
+        <div><button id="refresh" type="button">Refresh</button> <button id="add" type="button" hidden>Add Gem</button></div>
+      </div>
+      <div id="results" aria-busy="false"></div>
+      <div id="pagination" class="toolbar" hidden>
+        <button id="previous" type="button">Previous</button>
+        <span id="page"></span>
+        <button id="next" type="button">Next</button>
+      </div>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="gem-form">
+      <h2 id="editor-title">Add Gem</h2>
+      <label>Category
+        <select name="category">
+          <option value="scenery">Scenery</option><option value="food">Food</option>
+          <option value="story">Story</option><option value="other">Other</option>
+        </select>
+      </label>
+      <label>Message <textarea name="message" maxlength="280" required rows="3"></textarea></label>
+      <div class="fields">
+        <label>Latitude <input name="latitude" type="number" step="any" min="-90" max="90" required></label>
+        <label>Longitude <input name="longitude" type="number" step="any" min="-180" max="180" required></label>
+      </div>
+      <label>Expires at (local time, optional)
+        <input name="expires_at" type="datetime-local" aria-describedby="expiry-help">
+      </label>
+      <p id="expiry-help">Leave blank to keep the existing expiry or use 24 hours for a new Gem.</p>
+      <p id="editor-error" role="alert"></p>
+      <button type="submit">Save Gem</button> <button id="cancel" type="button">Cancel</button>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	_ "nep-server/docs"
+	"nep-server/internal/admin"
 	"nep-server/internal/app"
 	"nep-server/internal/auth"
 	"nep-server/internal/database"
@@ -34,12 +36,17 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 		return nil, err
 	}
 	handler := core.NewBaseHandler(container.Logger)
+	operator := admin.NewModule(container)
 	engine.Use(func(c *gin.Context) {
 		started := time.Now()
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 		defer cancel()
 		c.Request = c.Request.WithContext(ctx)
+		if c.FullPath() == "" || strings.HasPrefix(c.FullPath(), "/v1/admin/") {
+			c.Header("Cache-Control", "no-store")
+		}
 		c.Next()
+		operator.Record(c.Writer.Status())
 		container.Logger.Info("request", "method", c.Request.Method, "route", c.FullPath(),
 			"status", c.Writer.Status(), "duration_ms", time.Since(started).Milliseconds())
 	})
@@ -56,23 +63,10 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	})
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
-	engine.GET("/admin", adminPage(handler))
-	module.New(users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container)).
+	operator.RegisterConsole(engine, container.Config)
+	module.New(users.NewModule(container), gems.NewModule(container), telemetry.NewModule(container), operator).
 		RegisterAt(engine.Group("/v1"))
 	return engine, nil
-}
-
-// @Summary Test admin access
-// @Tags Admin
-// @Produce json
-// @Security BearerAuth
-// @Success 200 {object} core.APIResponse
-// @Failure 404
-// @Router /admin [get]
-func adminPage(handler core.BaseHandler) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		handler.JSON(c, http.StatusOK, utils.Success, "this is admin page", nil)
-	}
 }
 
 // readiness checks the database connection.
