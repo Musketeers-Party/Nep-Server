@@ -109,7 +109,7 @@ func TestUpdateProfileAndAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := endpointLoad(&app.Container{
+	engine, err := endpointLoad(t.Context(), &app.Container{
 		DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Config: config.Config{SupabaseURL: supabase.URL, AvatarS3: config.AvatarS3{
 			Endpoint: storage.URL + "/storage/v1/s3", Region: "us-east-1", AccessKeyID: "fake-access", SecretAccessKey: "fake-secret",

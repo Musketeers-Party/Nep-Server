@@ -43,7 +43,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return errors.New("could not initialize the Supabase client")
 	}
 	container := &app.Container{Config: cfg, Logger: logger, DB: db}
-	handler, err := endpointLoad(container)
+	handler, err := endpointLoad(ctx, container)
 	if err != nil {
 		return err
 	}

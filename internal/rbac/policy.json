@@ -10,7 +10,9 @@
       "GET:/healthz",
       "GET:/docs/*",
       "GET:/operator",
-      "GET:/operator/*",
+      "GET:/operator/auth-config",
+      "GET:/operator/console.css",
+      "GET:/operator/console.js",
       "GET:/v1/policy",
       "GET:/v1/users/username-availability"
     ],

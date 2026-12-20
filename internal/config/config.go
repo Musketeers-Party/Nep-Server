@@ -19,9 +19,10 @@ type Config struct {
 	SupabasePublishableKey string
 	InfluxURL              string
 	InfluxToken            string
+	InfluxTokenFile        string
 	InfluxOrg              string
 	InfluxBucket           string
-	Environment            string
+	GrafanaURL             string
 	AvatarS3               AvatarS3
 }
 
@@ -43,8 +44,9 @@ func Load() (Config, error) {
 		SupabaseKey:            os.Getenv("SUPABASE_KEY"),
 		SupabasePublishableKey: os.Getenv("SUPABASE_PUBLISHABLE_KEY"),
 		InfluxURL:              os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
-		InfluxOrg: os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
-		Environment: os.Getenv("APP_ENV"),
+		InfluxTokenFile: os.Getenv("INFLUX_TOKEN_FILE"),
+		InfluxOrg:       os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
+		GrafanaURL: strings.TrimRight(os.Getenv("GRAFANA_URL"), "/"),
 		AvatarS3: AvatarS3{
 			Endpoint: os.Getenv("AVATAR_S3_ENDPOINT"), Region: os.Getenv("AVATAR_S3_REGION"),
 			AccessKeyID: os.Getenv("AVATAR_S3_ACCESS_KEY_ID"), SecretAccessKey: os.Getenv("AVATAR_S3_SECRET_ACCESS_KEY"),
@@ -62,22 +64,20 @@ func Load() (Config, error) {
 	if cfg.SupabasePublishableKey != "" && !publishableKey.MatchString(cfg.SupabasePublishableKey) {
 		return cfg, errors.New("SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...)")
 	}
-	if cfg.Environment == "" {
-		cfg.Environment = "qa"
-	}
-	if cfg.Environment != "qa" && cfg.Environment != "pilot" {
-		return cfg, errors.New("APP_ENV must be qa or pilot")
-	}
 	if s3 := cfg.AvatarS3; s3 != (AvatarS3{}) &&
 		(!validURL(s3.Endpoint) || s3.Region == "" || s3.AccessKeyID == "" || s3.SecretAccessKey == "") {
 		return cfg, errors.New("set AVATAR_S3_ENDPOINT, AVATAR_S3_REGION, AVATAR_S3_ACCESS_KEY_ID and AVATAR_S3_SECRET_ACCESS_KEY together")
 	}
-	if cfg.InfluxURL != "" || cfg.InfluxToken != "" || cfg.InfluxOrg != "" ||
+	if cfg.GrafanaURL != "" && cfg.GrafanaURL != "http://grafana:3000" && !validURL(cfg.GrafanaURL) {
+		return cfg, errors.New("invalid GRAFANA_URL")
+	}
+	if cfg.InfluxURL != "" || cfg.InfluxToken != "" || cfg.InfluxTokenFile != "" || cfg.InfluxOrg != "" ||
 		cfg.InfluxBucket != "" {
-		if !validURL(cfg.InfluxURL) || cfg.InfluxToken == "" || cfg.InfluxOrg == "" ||
+		if (!validURL(cfg.InfluxURL) && cfg.InfluxURL != "http://influxdb:8086") ||
+			(cfg.InfluxToken == "") == (cfg.InfluxTokenFile == "") || cfg.InfluxOrg == "" ||
 			cfg.InfluxBucket == "" {
 			return cfg, errors.New(
-				"set INFLUX_URL, INFLUX_TOKEN, INFLUX_ORG and INFLUX_BUCKET together",
+				"set INFLUX_URL, INFLUX_ORG, INFLUX_BUCKET and exactly one of INFLUX_TOKEN or INFLUX_TOKEN_FILE",
 			)
 		}
 	}

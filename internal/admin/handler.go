@@ -3,7 +3,6 @@ package admin
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"nep-server/internal/auth"
 	"nep-server/internal/utils"
@@ -16,16 +15,6 @@ import (
 type Handler struct {
 	core.BaseHandler
 	service Service
-	metrics *Metrics
-}
-
-func (h *Handler) monitoring(c *gin.Context) {
-	stats, err := h.service.repo.run(c.Request.Context(), auth.Subject(c), "monitor", nil, nil, 0)
-	failures := h.metrics.failures.Load()
-	h.reply(c, 200, gin.H{
-		"database": stats, "uptime_seconds": int64(time.Since(h.metrics.started).Seconds()),
-		"http_requests": h.metrics.requests.Load(), "http_5xx": failures,
-	}, err)
 }
 
 func (h *Handler) list(action string) gin.HandlerFunc {

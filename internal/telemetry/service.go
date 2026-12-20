@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,6 +26,20 @@ var (
 type Service struct {
 	core.BaseService
 	repo *Repository
+}
+
+func (s *Service) publishMetrics(ctx context.Context, uptime time.Duration, requests, failures uint64) {
+	point := fmt.Sprintf("server requests=%di,errors=%di,uptime=%di",
+		requests, failures, int64(uptime.Seconds()))
+	stats, err := s.repo.counts(ctx)
+	if err != nil {
+		s.Logger.Warn("database counts unavailable; check nep_metrics migration")
+	} else {
+		point += fmt.Sprintf(",active_gems=%di,open_reports=%di,users=%di", stats.ActiveGems, stats.OpenReports, stats.Users)
+	}
+	if err := s.repo.write(ctx, point); err != nil {
+		s.Logger.Warn("could not store server metrics")
+	}
 }
 
 func (s *Service) collect(ctx context.Context, events []event) error {

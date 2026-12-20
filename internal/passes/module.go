@@ -16,15 +16,13 @@ import (
 
 type Module struct {
 	core.BaseHandler
-	db          *postgrest.Client
-	demoEnabled bool
+	db *postgrest.Client
 }
 
 func NewModule(c *app.Container) *Module {
 	return &Module{
 		BaseHandler: core.NewBaseHandler(c.Logger.With("module", "passes")),
 		db:          c.DB,
-		demoEnabled: c.Config.Environment == "qa",
 	}
 }
 
@@ -54,7 +52,7 @@ func (m *Module) status(c *gin.Context) {
 }
 
 // @Summary Simulate a 30-day Pro Pass purchase
-// @Description QA only. Waits five seconds, grants or extends Pro Pass without charging money, and returns the current pass.
+// @Description Waits five seconds, grants or extends Pro Pass without charging money, and returns the current pass.
 // @Tags Passes
 // @Produce json
 // @Security BearerAuth
@@ -64,10 +62,6 @@ func (m *Module) status(c *gin.Context) {
 // @Router /v1/pass/checkout [post]
 func (m *Module) checkout(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	if !m.demoEnabled {
-		m.RespondError(c, &core.Problem{Status: 503, Code: utils.ServiceUnavailable, Message: "Demo checkout is disabled"})
-		return
-	}
 	caller := auth.CurrentIdentity(c)
 	if caller.Anonymous {
 		m.RespondError(c, &core.Problem{Status: 403, Code: utils.Forbidden, Message: "Sign in to a registered account to buy Pro Pass"})

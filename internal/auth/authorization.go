@@ -24,7 +24,9 @@ func (m *Module) Authorize(policy rbac.Policy) gin.HandlerFunc {
 		var caller Identity
 		var err error = unauthorized
 		parts := strings.Fields(c.GetHeader("Authorization"))
-		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(parts[1]) <= 8192 {
+		if route == GrafanaPage || route == GrafanaQuery {
+			caller, err = m.grafanaViewer(c)
+		} else if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && len(parts[1]) <= 8192 {
 			caller, err = m.service.authenticate(c.Request.Context(), parts[1])
 		}
 		if err != nil {

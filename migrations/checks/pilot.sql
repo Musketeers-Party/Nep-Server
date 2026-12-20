@@ -43,6 +43,9 @@ BEGIN
     ASSERT NOT has_function_privilege('anon', 'public.nep_admin(uuid,text,uuid,jsonb,int)', 'EXECUTE');
     ASSERT NOT has_function_privilege('authenticated', 'public.nep_admin(uuid,text,uuid,jsonb,int)', 'EXECUTE');
     ASSERT has_function_privilege('service_role', 'public.nep_admin(uuid,text,uuid,jsonb,int)', 'EXECUTE');
+    ASSERT NOT has_function_privilege('anon', 'public.nep_metrics()', 'EXECUTE');
+    ASSERT NOT has_function_privilege('authenticated', 'public.nep_metrics()', 'EXECUTE');
+    ASSERT has_function_privilege('service_role', 'public.nep_metrics()', 'EXECUTE');
     ASSERT to_regclass('public.nep_accounts') IS NULL AND to_regclass('nep.accounts') IS NULL;
     ASSERT to_regprocedure('public.nep_register_account(text,text,text)') IS NULL;
     ASSERT to_regprocedure('public.nep_change_password(uuid,text,text)') IS NULL;
@@ -143,6 +146,10 @@ BEGIN
     ASSERT (vote->>'expires_at')::timestamptz = (first_pin->>'expires_at')::timestamptz + interval '2 hours';
     ASSERT public.nep_rate(visitor, gem_id, 'good') = vote || '{"recorded":false}'::jsonb;
     ASSERT public.nep_report(visitor, gem_id, 'spam');
+    ASSERT public.nep_metrics() = jsonb_build_object(
+        'active_gems', (SELECT count(*) FROM nep.gems WHERE hidden_at IS NULL AND deleted_at IS NULL AND expires_at > now()),
+        'open_reports', (SELECT count(*) FROM nep.reports WHERE resolved_at IS NULL),
+        'users', (SELECT count(*) FROM auth.users));
     ASSERT NOT public.nep_report(visitor, gem_id, 'spam');
     BEGIN
         PERFORM public.nep_admin(visitor, 'monitor', NULL, NULL, 0);

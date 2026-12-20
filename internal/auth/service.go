@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"nep-server/internal/rbac"
 	"nep-server/internal/utils"
@@ -23,6 +24,7 @@ type Identity struct {
 	ID        string
 	Anonymous bool
 	Role      rbac.Role
+	ExpiresAt time.Time
 }
 
 type Service struct {
@@ -58,7 +60,7 @@ func (a *Service) verify(ctx context.Context, raw string) (Identity, error) {
 	if err != nil || id == uuid.Nil {
 		return Identity{}, errors.New("invalid token subject")
 	}
-	return Identity{ID: id.String(), Anonymous: claims.Anonymous}, nil
+	return Identity{ID: id.String(), Anonymous: claims.Anonymous, ExpiresAt: claims.ExpiresAt.Time}, nil
 }
 
 func (a *Service) authenticate(ctx context.Context, token string) (Identity, error) {

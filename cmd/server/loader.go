@@ -25,7 +25,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func endpointLoad(container *app.Container) (*gin.Engine, error) {
+func endpointLoad(ctx context.Context, container *app.Container) (*gin.Engine, error) {
 	identity := auth.NewModule(container)
 	policy, err := rbac.Load()
 	if err != nil {
@@ -38,6 +38,7 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	}
 	handler := core.NewBaseHandler(container.Logger)
 	operator := admin.NewModule(container)
+	collector := telemetry.NewModule(container)
 	engine.Use(func(c *gin.Context) {
 		started := time.Now()
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
@@ -47,7 +48,7 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 			c.Header("Cache-Control", "no-store")
 		}
 		c.Next()
-		operator.Record(c.Writer.Status())
+		collector.Record(c.Writer.Status())
 		container.Logger.Info("request", "method", c.Request.Method, "route", c.FullPath(),
 			"status", c.Writer.Status(), "duration_ms", time.Since(started).Milliseconds())
 	})
@@ -65,8 +66,14 @@ func endpointLoad(container *app.Container) (*gin.Engine, error) {
 	engine.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.GET("/healthz", readiness(container, handler))
 	operator.RegisterConsole(engine, container.Config)
-	module.New(users.NewModule(container), gems.NewModule(container), passes.NewModule(container), telemetry.NewModule(container), operator).
+	if container.Config.GrafanaURL != "" {
+		identity.RegisterGrafanaSessions(engine)
+	}
+	module.New(users.NewModule(container), gems.NewModule(container), passes.NewModule(container), collector, operator).
 		RegisterAt(engine.Group("/v1"))
+	if container.Config.InfluxURL != "" {
+		go collector.Monitor(ctx)
+	}
 	return engine, nil
 }
 

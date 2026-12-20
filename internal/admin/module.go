@@ -2,7 +2,6 @@ package admin
 
 import (
 	"net/http"
-	"time"
 
 	"nep-server/internal/app"
 	"nep-server/internal/auth"
@@ -14,22 +13,16 @@ import (
 
 type Module struct {
 	handler *Handler
-	metrics *Metrics
 }
 
 func NewModule(c *app.Container) *Module {
-	metrics := &Metrics{started: time.Now()}
 	return &Module{
-		metrics: metrics,
 		handler: &Handler{
 			BaseHandler: core.NewBaseHandler(c.Logger.With("module", "admin")),
 			service:     Service{repo: Repository{client: c.DB}},
-			metrics:     metrics,
 		},
 	}
 }
-
-func (m *Module) Record(status int) { m.metrics.Record(status) }
 
 func (m *Module) Register(api *gin.RouterGroup) {
 	h := m.handler
@@ -40,7 +33,6 @@ func (m *Module) Register(api *gin.RouterGroup) {
 		}
 		c.Next()
 	}, core.Limit(h.BaseHandler, 120, auth.Subject))
-	group.GET("/monitoring", h.monitoring)
 	group.GET("/gems", h.list("list_gems"))
 	group.POST("/gems", h.saveGem)
 	group.PUT("/gems/:id", h.saveGem)

@@ -18,6 +18,10 @@ var console embed.FS
 func (m *Module) RegisterConsole(engine *gin.Engine, cfg config.Config) {
 	connectSrc := "'self'"
 	browserConfig := gin.H{}
+	if cfg.GrafanaURL != "" {
+		browserConfig["grafana"] = true
+		m.registerGrafana(engine, cfg.GrafanaURL)
+	}
 	if cfg.SupabasePublishableKey != "" {
 		u, err := url.Parse(cfg.SupabaseURL)
 		if err == nil && u.Host != "" && !strings.ContainsAny(u.Host, ";'\"") {

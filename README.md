@@ -112,38 +112,51 @@ New pictures are stored in S3. PostgreSQL stores the object key and content type
 
 ### Demo checkout
 
-With `APP_ENV=qa` (the default), a registered user can call `POST /v1/pass/checkout` with a bearer token and no body. The server waits five seconds, grants 30 days of Pro Pass or extends an active pass by 30 days, then returns `200` with the same `data` as `GET /v1/pass`. No money is charged. Cancelling during the delay stops the purchase.
+A registered user can call `POST /v1/pass/checkout` with a bearer token and no body. The server waits five seconds, grants 30 days of Pro Pass or extends an active pass by 30 days, then returns `200` with the same `data` as `GET /v1/pass`. No money is charged. Cancelling during the delay stops the purchase.
 
-Send a UUID in `Idempotency-Key` and reuse it on retries to prevent a second extension. Without a key, each request is a new purchase. Demo passes persist in the configured database. Use a separate database for QA; `APP_ENV=pilot` disables checkout (`503`) but still honors existing passes.
+Send a UUID in `Idempotency-Key` and reuse it on retries to prevent a second extension. Without a key, each request is a new purchase. Demo passes persist in the configured database.
 
 ## Operator console
 
 Apply migration `00014_admin_operations.sql` with `./migrate.sh`, assign an administrator as shown above, and open `/operator` on the API host over HTTPS (or `http://localhost:8080/operator` for local development). Configure `SUPABASE_PUBLISHABLE_KEY` with the project's `sb_publishable_...` key to enable email/password sign-in. The console sends credentials directly to the configured Supabase Auth endpoint. Use the access-token option if signing in through another Supabase flow. The console keeps the access token in memory; lock or leave the page to clear it.
 
-The operator API uses `Authorization: Bearer <access_token>`. Successful writes return `data.id`. Lists return up to 50 records per page (`?offset=0`, `?offset=50`, up to `10000`).
+The console opens **Reports** with unresolved reports first. Use **Gems** to edit content and **Users** to restrict or restore access. The operator API uses `Authorization: Bearer <access_token>`. Successful writes return `data.id`. Lists return up to 50 records per page (`?offset=0`, `?offset=50`, up to `10000`).
 
 | Method and path | Operation |
 | --- | --- |
-| `GET /v1/admin/monitoring` | Active Gems, open reports, total accounts, recent operator actions, and process-local uptime and HTTP/5xx counters. |
 | `GET /v1/admin/gems` | List Gems, including hidden and deleted records. |
 | `POST /v1/admin/gems`, `PUT /v1/admin/gems/:id` | Supply `category`, `message`, `latitude`, and `longitude`. Creation and moves must be inside an active zone. Optional RFC 3339 `expires_at` defaults to 24 hours on creation and is preserved on edit. |
 | `DELETE /v1/admin/gems/:id` | Hide the Gem from the app immediately and retain its record and reports. |
 | `GET /v1/admin/reports`, `PATCH /v1/admin/reports/:id` | Review open reports first; send `{"resolved":true}` to resolve or `{"resolved":false}` to reopen. |
 | `GET /v1/admin/users`, `PATCH /v1/admin/users/:id` | List manageable accounts; send `{"restricted":true}` to limit an account to public app routes, or `{"restricted":false}` to restore app access. |
 
-Administrator assignment stays in the database. The console does not return account roles, user emails, or reporter identities. Successful mutations are recorded in `nep.admin_audit`. The monitoring tab shows server activity; mobile telemetry remains in InfluxDB for Grafana.
+Administrator assignment stays in the database. The console does not return account roles, user emails, or reporter identities. Successful mutations are recorded in `nep.admin_audit`.
 
 ## Gem operations
 
-Add reviewed public zones via `nep.zones` from a database operator session. Use the operator console to seed Gems, review reports, and moderate existing Gems.
+Add reviewed public zones via `nep.zones` from a database operator session. Migration `00018_zone_radius.sql` allows `radius_m` values greater than zero and up to 500,000 meters (500 km). Existing zone sizes stay unchanged. Nearby searches still cover 5 km, and unlocking requires a fix within 20 meters. Use the operator console to seed Gems, review reports, and moderate existing Gems.
 
 See [specs.md](specs.md) for routes and error codes. Coordinates are numeric `latitude`/`longitude`; a fix also includes `accuracy_m` and `captured_at` as an RFC 3339 date-time (for example, `2026-12-08T06:11:02Z`). Send the actual GPS capture time, no more than 30 seconds old. The nearby and unlock request bodies are the coordinate/fix objects themselves. To create a Gem, send `{ "category": "story", "message": "...", "fix": { ... } }`; the server returns its generated `data.request_id`. For automatic retries after an unknown outcome, send your own `request_id` on the first attempt and reuse it with the same position, category, message, and expiry. Requests without an ID are treated as new posts.
 
 Optionally set `expires_at` to a future RFC 3339 date-time within 30 days of creation; it defaults to 24 hours. Ratings can adjust the expiry but cannot extend it past 30 days from creation. New Gems reference their Supabase Auth author; the author comes from the token and is not exposed in Gem responses.
 
-## Telemetry
+## Grafana monitoring
 
-Set `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET`, and a bucket-scoped `INFLUX_TOKEN` with write access. Give Grafana a different, read-only token. `APP_ENV=qa` is the default; use `pilot` only for field releases.
+Apply migration `00019_monitoring_counts.sql` with `./migrate.sh` and run `docker compose up -d --build --remove-orphans`. Sign in to [the operator console](http://localhost:8080/operator) as a Nép admin and select **Open Grafana**. The dashboard opens in a new tab at `/operator/grafana/` as a Grafana Viewer. No separate Grafana password is required.
+
+The console exchanges its Supabase bearer token for an opaque, HTTP-only cookie scoped to `/operator/grafana/`. The session expires after 30 minutes or when the Supabase token expires, whichever comes first. Locking the console closes the dashboard tab and requests session revocation. The API checks the current admin role on dashboard and data requests. Sessions live in the API process; after a restart, select **Open Grafana** again.
+
+Keep Grafana on the private Compose network. It trusts the identity header supplied by the API, so publishing port 3000 would bypass operator authentication. For an HTTPS deployment, set `GRAFANA_ROOT_URL` to the external URL including `/operator/grafana/` and forward that path to the API. Outside Compose, set `GRAFANA_URL` to the private Grafana origin and use the same auth proxy and subpath settings as `docker-compose.yml`. Leave `GRAFANA_URL` empty to hide the button.
+
+The [home dashboard](telemetry/grafana/dashboards/telemetry.json) refreshes every minute and shows all data in the configured bucket for the selected time range. The API samples requests, HTTP 5xx responses and uptime every minute. A service-role-only RPC supplies active Gem, open report and account counts. If the RPC fails, the API still sends its process metrics. The first sample arrives after one minute. Audit records remain in PostgreSQL.
+
+## Mobile telemetry
+
+Compose routes `POST /v1/telemetry` to its own InfluxDB 2 instance. On first startup, [the initialization script](telemetry/influxdb/01-tokens.sh) creates separate bucket credentials for API writes and Grafana reads. The default organization is `nep`, bucket `telemetry`, retention 30 days. Set `INFLUX_ORG` and `INFLUX_BUCKET` before the first start to customize them. Keep the named volumes together across restarts; `docker compose down -v` deletes the data and credentials.
+
+Grafana uses a provisioned [read-only data source](telemetry/grafana/provisioning/datasources/influxdb.yaml) to chart mobile events over time and unlock and post outcomes. InfluxDB has no published host port.
+
+For a standalone API, set `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET`, and either a bucket-scoped write-only `INFLUX_TOKEN` or `INFLUX_TOKEN_FILE`. Leave these settings blank to run without telemetry.
 
 ```json
 {

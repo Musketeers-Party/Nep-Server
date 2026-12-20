@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -47,17 +46,4 @@ func (s Service) saveGem(ctx context.Context, actor, action string, id *string, 
 		return nil, invalid
 	}
 	return s.repo.run(ctx, actor, action, id, input, 0)
-}
-
-type Metrics struct {
-	started  time.Time
-	requests atomic.Uint64
-	failures atomic.Uint64
-}
-
-func (m *Metrics) Record(status int) {
-	m.requests.Add(1)
-	if status >= 500 {
-		m.failures.Add(1)
-	}
 }

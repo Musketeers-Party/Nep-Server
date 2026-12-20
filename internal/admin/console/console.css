@@ -35,10 +35,6 @@ button[aria-pressed="true"], button[type="submit"], #add { background: var(--acc
 button:disabled { opacity: .6; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .toolbar { margin: 1.2rem 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .7rem; margin: 0 0 1.3rem; }
-.cards div { background: var(--surface); border: 1px solid var(--line); padding: .75rem; border-radius: .4rem; }
-.cards dt { color: var(--muted); }
-.cards dd { margin: .2rem 0 0; font: 1.45rem ui-monospace, monospace; }
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: .4rem; }
 table { width: 100%; text-align: left; border-collapse: collapse; }
 th, td { padding: .6rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }

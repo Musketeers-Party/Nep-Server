@@ -733,7 +733,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "QA only. Waits five seconds, grants or extends Pro Pass without charging money, and returns the current pass.",
+                "description": "Waits five seconds, grants or extends Pro Pass without charging money, and returns the current pass.",
                 "produces": [
                     "application/json"
                 ],

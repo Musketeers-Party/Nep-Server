@@ -2,5 +2,83 @@ services:
   api:
     build: .
     env_file: .env
+    environment:
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ${INFLUX_ORG:-nep}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:-telemetry}
+      INFLUX_TOKEN: ""
+      INFLUX_TOKEN_FILE: /run/influx-write/token
+      GRAFANA_URL: http://grafana:3000
+    volumes:
+      - influx-write:/run/influx-write:ro
+    networks: [default, monitoring]
     ports:
       - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
+
+  influxdb:
+    image: docker.io/library/influxdb:2.7.12-alpine
+    networks: [monitoring]
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: nep-admin
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-nep}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-telemetry}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      INFLUXD_REPORTING_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-ec", 'export DOCKER_INFLUXDB_INIT_PASSWORD="$$(cat /proc/sys/kernel/random/uuid)"; exec /entrypoint.sh influxd']
+    volumes:
+      - influx-data:/var/lib/influxdb2
+      - influx-config:/etc/influxdb2
+      - influx-write:/run/influx-write
+      - influx-read:/run/influx-read
+      - ./telemetry/influxdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /run/influx-write/token && test -s /run/influx-read/token && influx ping --host http://localhost:8086"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  grafana:
+    image: docker.io/grafana/grafana:12.3.3
+    networks: [monitoring]
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      INFLUX_ORG: ${INFLUX_ORG:-nep}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:-telemetry}
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:${PORT:-8080}/operator/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_AUTH_PROXY_ENABLED: "true"
+      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_DISABLE_SIGNOUT_MENU: "true"
+      GF_LIVE_MAX_CONNECTIONS: "0"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/nep-dashboards/telemetry.json
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-ec", 'INFLUX_READ_TOKEN="$$(cat /run/influx-read/token)"; export INFLUX_READ_TOKEN; exec /run.sh']
+    volumes:
+      - grafana-ui:/var/lib/grafana
+      - influx-read:/run/influx-read:ro
+      - ./telemetry/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./telemetry/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./telemetry/grafana/dashboards:/var/lib/nep-dashboards:ro
+
+networks:
+  default: {}
+  monitoring:
+    internal: true
+
+volumes:
+  influx-data:
+  influx-config:
+  influx-write:
+  influx-read:
+  grafana-ui:

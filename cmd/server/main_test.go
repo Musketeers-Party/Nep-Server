@@ -60,8 +60,6 @@ func TestRoutesAndTelemetry(t *testing.T) {
 				return
 			}
 			switch args.Action {
-			case "monitor":
-				fmt.Fprint(w, `{"active_gems":7,"open_reports":0,"users":2,"recent_actions":[]}`)
 			case "list_users", "list_gems", "list_reports":
 				fmt.Fprint(w, `[]`)
 			case "create_gem":
@@ -125,7 +123,7 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	influx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		if r.URL.Path != "/api/v2/write" || r.Header.Get("Authorization") != "Token write-only" ||
-			!strings.Contains(string(raw), "location_permission_result.v1,environment=qa") || strings.Contains(string(raw), subject) {
+			!strings.HasPrefix(string(raw), "location_permission_result.v1,release=test,event_id=") || strings.Contains(string(raw), subject) {
 			t.Error("unexpected telemetry write")
 		}
 		writes.Add(1)
@@ -140,8 +138,8 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := endpointLoad(&app.Container{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Config: config.Config{SupabaseURL: supabase.URL, SupabaseKey: "test-key", SupabasePublishableKey: "sb_publishable_test", Environment: "qa",
+	engine, err := endpointLoad(t.Context(), &app.Container{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Config: config.Config{SupabaseURL: supabase.URL, SupabaseKey: "test-key", SupabasePublishableKey: "sb_publishable_test",
 			InfluxURL: influx.URL, InfluxOrg: "org", InfluxBucket: "bucket", InfluxToken: "write-only"}})
 	if err != nil {
 		t.Fatal(err)
@@ -201,17 +199,19 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	token := sign(supabase.URL, subject)
 	request("GET", "/v1/users/me", "", sign(supabase.URL, uuid.NewString()), 401)
 	unknown := request("GET", "/no-such-route", "", "", 404)
-	concealed := request("GET", "/v1/admin/monitoring", "", "", 404)
+	concealed := request("GET", "/v1/admin/reports", "", "", 404)
 	if concealed.Header().Get("Cache-Control") != unknown.Header().Get("Cache-Control") {
 		t.Fatal("admin-only route can be distinguished from an unknown route")
 	}
-	request("GET", "/v1/admin/monitoring", "", "invalid-token", 404)
-	request("GET", "/v1/admin/monitoring", "", token, 404)
-	request("POST", "/v1/admin/monitoring", "", "", 404)
+	request("GET", "/v1/admin/reports", "", "invalid-token", 404)
+	request("GET", "/v1/admin/reports", "", token, 404)
+	request("POST", "/v1/admin/reports", "", "", 404)
 	request("PATCH", "/v1/admin/users/"+targetUser, `{"restricted":true}`, token, 404)
 	role.Store("admin")
-	admin := request("GET", "/v1/admin/monitoring", "", token, 200)
-	if !strings.Contains(admin.Body.String(), `"active_gems":7`) || admin.Header().Get("Cache-Control") != "no-store" {
+	request("GET", "/v1/admin/monitoring", "", token, 404)
+	request("GET", "/v1/admin/monitoring/telemetry", "", token, 404)
+	admin := request("GET", "/v1/admin/reports", "", token, 200)
+	if !strings.Contains(admin.Body.String(), `"data":[]`) || admin.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected admin response: %s", admin.Body)
 	}
 	for _, resource := range []string{"gems", "reports", "users"} {
@@ -226,10 +226,12 @@ func TestRoutesAndTelemetry(t *testing.T) {
 	request("PATCH", "/v1/admin/users/"+targetUser, `{"role":"admin"}`, token, 400)
 	request("PATCH", "/v1/admin/users/"+targetUser, `{"restricted":true}`, token, 200)
 	role.Store("user")
-	request("GET", "/v1/admin/monitoring", "", token, 404)
+	request("GET", "/v1/admin/reports", "", token, 404)
 	console := httptest.NewRecorder()
 	engine.ServeHTTP(console, httptest.NewRequest("GET", "/operator", nil))
 	if console.Code != 200 || !strings.Contains(console.Body.String(), "Operator console") ||
+		!strings.Contains(console.Body.String(), `data-view="reports" aria-pressed="true"`) ||
+		strings.Contains(console.Body.String(), "monitoring") ||
 		!strings.Contains(console.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
 		!strings.Contains(console.Header().Get("Content-Security-Policy"), "connect-src 'self' "+supabase.URL+";") {
 		t.Fatalf("operator shell unavailable or missing CSP: %d", console.Code)

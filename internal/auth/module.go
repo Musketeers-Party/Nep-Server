@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/http"
+	"sync"
 	"time"
 
 	"nep-server/internal/app"
@@ -9,8 +10,9 @@ import (
 )
 
 type Module struct {
-	handler core.BaseHandler
-	service *Service
+	handler         core.BaseHandler
+	service         *Service
+	grafanaSessions sync.Map
 }
 
 func NewModule(c *app.Container) *Module {

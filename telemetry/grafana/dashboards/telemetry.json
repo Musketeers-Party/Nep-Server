@@ -1,0 +1,115 @@
+{
+  "uid": "nep-telemetry",
+  "title": "Nép monitoring",
+  "schemaVersion": 41,
+  "editable": false,
+  "timezone": "utc",
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 3,
+      "title": "Database",
+      "type": "stat",
+      "gridPos": { "x": 0, "y": 0, "w": 18, "h": 5 },
+      "datasource": { "type": "influxdb", "uid": "nep-influx" },
+      "fieldConfig": {
+        "defaults": { "decimals": 0, "displayName": "${__field.labels.metric}", "color": { "mode": "palette-classic" } },
+        "overrides": []
+      },
+      "options": { "graphMode": "area", "textMode": "value_and_name", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"server\" and (r._field == \"active_gems\" or r._field == \"open_reports\" or r._field == \"users\"))\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, metric: if r._field == \"active_gems\" then \"Active Gems\" else if r._field == \"open_reports\" then \"Open reports\" else \"Accounts\"}))\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "API uptime",
+      "type": "stat",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "influxdb", "uid": "nep-influx" },
+      "fieldConfig": { "defaults": { "unit": "dtdurations", "color": { "mode": "fixed", "fixedColor": "light-blue" } }, "overrides": [] },
+      "options": { "textMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"server\" and r._field == \"uptime\")\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> max(column: \"_time\")"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "API requests and errors per minute",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 8 },
+      "datasource": { "type": "influxdb", "uid": "nep-influx" },
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0, "custom": { "fillOpacity": 12, "lineWidth": 2 } },
+        "overrides": [
+          { "matcher": { "id": "byFrameRefID", "options": "A" }, "properties": [{"id":"displayName","value":"Requests"},{"id":"color","value":{"mode":"fixed","fixedColor":"blue"}}] },
+          { "matcher": { "id": "byFrameRefID", "options": "B" }, "properties": [{"id":"displayName","value":"HTTP 5xx"},{"id":"color","value":{"mode":"fixed","fixedColor":"red"}}] }
+        ]
+      },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "showLegend": true, "displayMode": "table", "placement": "right", "calcs": ["max", "sum"] } },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"server\" and r._field == \"requests\")\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> sort(columns: [\"_time\"])"
+        },
+        {
+          "refId": "B",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"server\" and r._field == \"errors\")\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "title": "Mobile events",
+      "type": "timeseries",
+      "maxDataPoints": 100,
+      "gridPos": { "x": 0, "y": 13, "w": 15, "h": 10 },
+      "datasource": { "type": "influxdb", "uid": "nep-influx" },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "decimals": 0, "displayName": "${__field.labels._measurement}",
+          "custom": { "drawStyle": "bars", "stacking": { "mode": "normal", "group": "A" }, "fillOpacity": 85 }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "showLegend": true, "displayMode": "table", "placement": "right", "calcs": ["sum"] } },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._field == \"count\")\n  |> group(columns: [\"_measurement\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: sum, createEmpty: false, timeSrc: \"_start\")\n  |> keep(columns: [\"_time\", \"_measurement\", \"_value\"])"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Unlock and post attempts by outcome",
+      "type": "bargauge",
+      "gridPos": { "x": 15, "y": 13, "w": 9, "h": 10 },
+      "datasource": { "type": "influxdb", "uid": "nep-influx" },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0, "decimals": 0, "displayName": "${__field.labels.outcome}",
+          "color": { "mode": "fixed", "fixedColor": "light-blue" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal", "displayMode": "basic",
+        "reduceOptions": { "values": false, "calcs": ["lastNotNull"], "fields": "" }
+      },
+      "targets": [
+        {
+          "refId": "B",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._field == \"outcome\" and (r._measurement == \"unlock_result.v1\" or r._measurement == \"post_result.v1\"))\n  |> duplicate(column: \"_value\", as: \"outcome\")\n  |> group(columns: [\"outcome\"])\n  |> count()\n  |> map(fn: (r) => ({r with _time: v.timeRangeStop}))"
+        }
+      ]
+    }
+  ]
+}

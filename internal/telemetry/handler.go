@@ -11,7 +11,7 @@ type Handler struct {
 	service *Service
 }
 
-// collect accepts a batch of consented pilot telemetry.
+// collect accepts a batch of consented telemetry.
 // @Summary Submit telemetry events
 // @Description Send 1–20 events in a batch of up to 16 KiB. Retry temporary failures using unchanged events.
 // @Tags Telemetry

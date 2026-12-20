@@ -13,7 +13,7 @@ import (
 )
 
 func TestSwaggerDocumentsRegisteredRoutes(t *testing.T) {
-	engine, err := endpointLoad(&app.Container{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	engine, err := endpointLoad(t.Context(), &app.Container{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

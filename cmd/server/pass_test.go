@@ -146,8 +146,8 @@ func TestPassAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := endpointLoad(&app.Container{
-		DB: client, Config: config.Config{SupabaseURL: db.URL, Environment: "qa", AvatarS3: config.AvatarS3{
+	engine, err := endpointLoad(t.Context(), &app.Container{
+		DB: client, Config: config.Config{SupabaseURL: db.URL, AvatarS3: config.AvatarS3{
 			Endpoint: storage.URL + "/storage/v1/s3", Region: "us-east-1", AccessKeyID: "test-access", SecretAccessKey: "test-secret",
 		}}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
@@ -253,16 +253,5 @@ func TestPassAccess(t *testing.T) {
 	if _, err := png.Decode(downloaded.Body); err != nil {
 		t.Fatalf("downloaded picture: %v", err)
 	}
-	call("GET", "/v1/admin/monitoring", token, "", 404, "")
-	engine, err = endpointLoad(&app.Container{
-		DB: client, Config: config.Config{SupabaseURL: db.URL, Environment: "pilot"},
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	call("POST", "/v1/pass/checkout", token, "", 503, "SERVICE_UNAVAILABLE")
-	if applied.Load() != 1 {
-		t.Fatal("pilot must not grant a demo pass")
-	}
+	call("GET", "/v1/admin/reports", token, "", 404, "")
 }

@@ -9,10 +9,14 @@ const form = byId('gem-form');
 const status = byId('status');
 const results = byId('results');
 const workspace = byId('workspace');
+const grafana = byId('grafana');
+const grafanaSession = '/operator/grafana/session';
+let grafanaEnabled = false;
+let dashboard;
 const pageSize = 50;
 let token = '';
 let session = 0;
-let view = 'monitoring';
+let view = 'reports';
 let offset = 0;
 let loadID = 0;
 let editing = null;
@@ -53,7 +57,19 @@ async function request(path, method = 'GET', data) {
   return result.data;
 }
 
+function revokeGrafana(accessToken) {
+  fetch(grafanaSession, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` }, keepalive: true, redirect: 'error',
+  }).catch(() => {});
+}
+
 function lock(focus = true) {
+  if (dashboard) {
+    dashboard.close();
+    dashboard = null;
+    revokeGrafana(token);
+  }
+  grafana.hidden = true;
   token = '';
   session += 1;
   loadID += 1;
@@ -89,12 +105,13 @@ async function connectWith(getToken) {
     const accessToken = await getToken();
     if (started !== session) return;
     token = accessToken;
-    const data = await request('monitoring');
+    const data = await request('reports');
     if (started !== session) return;
     connect.hidden = true;
     byId('lock').hidden = false;
     workspace.hidden = false;
-    chooseView('monitoring', data);
+    grafana.hidden = !grafanaEnabled;
+    chooseView('reports', data);
     byId('view-title').focus();
   } catch (error) {
     if (started !== session) return;
@@ -117,7 +134,9 @@ async function enableSignIn() {
   const options = { cache: 'no-store', credentials: 'omit', redirect: 'error' };
   const response = await fetch('/operator/auth-config', options);
   if (!response.ok) return;
-  const { data: { url, publishable_key: key } } = await response.json();
+  const { data: { url, publishable_key: key, grafana: enabled } } = await response.json();
+  grafanaEnabled = Boolean(enabled);
+  grafana.hidden = !grafanaEnabled || workspace.hidden;
   if (!url || !key) return;
   signIn.hidden = false;
   if (!byId('token-option').contains(document.activeElement)) byId('token-option').open = false;
@@ -151,6 +170,35 @@ if (window.isSecureContext) {
 }
 
 byId('view-title').tabIndex = -1;
+grafana.addEventListener('click', async () => {
+  const started = session;
+  const accessToken = token;
+  const tab = dashboard && !dashboard.closed ? dashboard : window.open('about:blank', '_blank');
+  if (!tab) {
+    announce('Allow pop-ups for this site to open Grafana.', true);
+    return;
+  }
+  tab.opener = null;
+  dashboard = tab;
+  grafana.disabled = true;
+  try {
+    const response = await fetch(grafanaSession, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, redirect: 'error',
+    });
+    if (started !== session) {
+      if (response.ok) revokeGrafana(accessToken);
+      return;
+    }
+    if (!response.ok) throw new Error();
+    tab.location.replace('/operator/grafana/');
+    tab.focus();
+  } catch {
+    tab.close();
+    if (started === session) announce('Could not open Grafana. Check your session and try again.', true);
+  } finally {
+    grafana.disabled = false;
+  }
+});
 byId('lock').addEventListener('click', () => { lock(); announce('Console locked.'); });
 window.addEventListener('pagehide', () => lock(false));
 byId('refresh').addEventListener('click', () => load());
@@ -182,15 +230,13 @@ async function load(initial, message = 'View updated.') {
   results.replaceChildren(el('p', 'Loading…'));
   results.setAttribute('aria-busy', 'true');
   try {
-    const data = initial ?? await request(view === 'monitoring' ? view : `${view}?offset=${offset}`);
+    const data = initial ?? await request(`${view}?offset=${offset}`);
     if (current !== loadID || !token) return;
-    results.replaceChildren(view === 'monitoring' ? monitoring(data) : listing(data));
-    if (view !== 'monitoring') {
-      byId('pagination').hidden = false;
-      byId('page').textContent = `Page ${offset / pageSize + 1}`;
-      byId('previous').disabled = offset === 0;
-      byId('next').disabled = data.length < pageSize || offset >= 10000;
-    }
+    results.replaceChildren(listing(data));
+    byId('pagination').hidden = offset === 0 && data.length < pageSize;
+    byId('page').textContent = `Page ${offset / pageSize + 1}`;
+    byId('previous').disabled = offset === 0;
+    byId('next').disabled = data.length < pageSize || offset >= 10000;
     announce(message);
   } catch (error) {
     if (current !== loadID) return;
@@ -228,26 +274,6 @@ function table(columns, rows) {
   }
   wrap.append(list);
   return wrap;
-}
-
-function monitoring(data) {
-  const panel = el('section');
-  const cards = el('dl');
-  cards.className = 'cards';
-  for (const [label, value] of [
-    ['Active Gems', data.database.active_gems], ['Open reports', data.database.open_reports],
-    ['Accounts', data.database.users], ['HTTP requests since start', data.http_requests],
-    ['HTTP 5xx since start', data.http_5xx], ['Uptime (seconds)', data.uptime_seconds],
-  ]) {
-    const card = el('div');
-    card.append(el('dt', label), el('dd', value));
-    cards.append(card);
-  }
-  panel.append(cards, el('h3', 'Recent operator actions'), table(
-    ['Time', 'Action', 'Target ID', 'Operator ID'],
-    data.database.recent_actions.map((row) => [date(row.occurred_at), row.action, row.target_id, row.actor_id])
-  ));
-  return panel;
 }
 
 function date(value) {
