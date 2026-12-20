@@ -1,6 +1,23 @@
 BEGIN;
 DO $$
 DECLARE
+    zone uuid;
+    invalid_radius float8;
+BEGIN
+    INSERT INTO nep.zones (name, latitude, longitude, radius_m, active)
+    VALUES ('Radius fixture ' || gen_random_uuid(), 10.2, 106.2, 500000, false)
+    RETURNING id INTO zone;
+    FOREACH invalid_radius IN ARRAY ARRAY[0, 500001] LOOP
+        BEGIN
+            UPDATE nep.zones SET radius_m = invalid_radius WHERE id = zone;
+            RAISE EXCEPTION 'Accepted invalid zone radius %', invalid_radius;
+        EXCEPTION WHEN check_violation THEN NULL;
+        END;
+    END LOOP;
+END $$;
+
+DO $$
+DECLARE
     author uuid := gen_random_uuid();
     visitor uuid := gen_random_uuid();
     request_id uuid := gen_random_uuid();
