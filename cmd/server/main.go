@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
+
 	"nep-server/internal/app"
 	"nep-server/internal/config"
 	"nep-server/internal/database"
@@ -37,6 +39,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+	if cfg.SentryDSN != "" {
+		if err := sentry.Init(sentryOptions(cfg)); err != nil {
+			return errors.New("could not initialize Sentry; check SENTRY_DSN")
+		}
+		defer sentry.Flush(3 * time.Second)
 	}
 	db, err := database.Open(cfg.SupabaseURL, cfg.SupabaseKey)
 	if err != nil {

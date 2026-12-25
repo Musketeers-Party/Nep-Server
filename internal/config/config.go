@@ -23,6 +23,8 @@ type Config struct {
 	InfluxOrg              string
 	InfluxBucket           string
 	GrafanaURL             string
+	SentryDSN              string
+	SentryEnvironment      string
 	AvatarS3               AvatarS3
 }
 
@@ -46,7 +48,9 @@ func Load() (Config, error) {
 		InfluxURL:              os.Getenv("INFLUX_URL"), InfluxToken: os.Getenv("INFLUX_TOKEN"),
 		InfluxTokenFile: os.Getenv("INFLUX_TOKEN_FILE"),
 		InfluxOrg:       os.Getenv("INFLUX_ORG"), InfluxBucket: os.Getenv("INFLUX_BUCKET"),
-		GrafanaURL: strings.TrimRight(os.Getenv("GRAFANA_URL"), "/"),
+		GrafanaURL:        strings.TrimRight(os.Getenv("GRAFANA_URL"), "/"),
+		SentryDSN:         strings.TrimSpace(os.Getenv("SENTRY_DSN")),
+		SentryEnvironment: os.Getenv("SENTRY_ENVIRONMENT"),
 		AvatarS3: AvatarS3{
 			Endpoint: os.Getenv("AVATAR_S3_ENDPOINT"), Region: os.Getenv("AVATAR_S3_REGION"),
 			AccessKeyID: os.Getenv("AVATAR_S3_ACCESS_KEY_ID"), SecretAccessKey: os.Getenv("AVATAR_S3_SECRET_ACCESS_KEY"),

@@ -3,6 +3,9 @@ services:
     build: .
     env_file: .env
     environment:
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
       INFLUX_URL: http://influxdb:8086
       INFLUX_ORG: ${INFLUX_ORG:-nep}
       INFLUX_BUCKET: ${INFLUX_BUCKET:-telemetry}

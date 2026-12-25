@@ -52,13 +52,7 @@ func endpointLoad(ctx context.Context, container *app.Container) (*gin.Engine, e
 		container.Logger.Info("request", "method", c.Request.Method, "route", c.FullPath(),
 			"status", c.Writer.Status(), "duration_ms", time.Since(started).Milliseconds())
 	})
-	engine.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
-		handler.RespondError(
-			c,
-			&core.Problem{Status: 500, Code: utils.InternalError, Message: "Internal server error"},
-		)
-		c.Abort()
-	}))
+	registerRecovery(engine, handler, container.Config.SentryDSN != "")
 	engine.Use(identity.Authorize(policy))
 	engine.NoRoute(func(c *gin.Context) {
 		c.AbortWithStatus(http.StatusNotFound)
